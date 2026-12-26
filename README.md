@@ -9,6 +9,16 @@ lists, cutting diagrams, costs, a shopping list, a build sequence, a plan for
 the one prototype cabinet you build first, and a side-by-side comparison of
 the door constructions you are still deciding between.
 
+## The rendered plan
+
+The current build is published here:
+
+**https://claude.ai/code/artifact/bfaef1f5-6230-4139-8121-e5d700303e54**
+
+All 14 tabs, same markup and stylesheet the local site uses. It is a snapshot,
+not a live view — after `npm run build` the published page is stale until
+`site/artifact.html` is republished to that same URL.
+
 ## Quick start
 
 ```bash

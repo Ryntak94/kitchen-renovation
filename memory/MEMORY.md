@@ -8,3 +8,4 @@
 - [Cut allowance and factory edges](cut-allowance-and-factory-edges.md) — 2026-12-24 every part cut 1/2" proud on all four sides, factory edge off all four sheet edges; +$793 and +20 h
 - [Check it reached him, not just computed](check-it-reached-him-not-just-computed.md) — "I don't see it" means my rendering or delivery broke, not his looking
 - [Carcass joinery: fully housed](carcass-joinery-dados-dropped.md) — no prefinished ply so glue is live; wall tops notched, wall bottoms rabbeted flush with a full-width doubler; shelves get a dropped maple nosing
+- [Drawer front fixing](drawer-front-fixing.md) — rails not the panel field; 3/4" band on every front size, adjustable-vs-fixed still open
