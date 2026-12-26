@@ -1,0 +1,10 @@
+- [Ryan, DIY kitchen builder](ryan-diy-kitchen-builder.md) — building the cabinets himself; wants shop-accurate numbers, terse answers
+- [Verify measurement arithmetic](verify-measurement-arithmetic.md) — sum segments against totals and surface contradictions before acting
+- [Kitchen plan external blockers](kitchen-plan-external-blockers.md) — paint confirmed; maple throughout and hard maple frames both reaffirmed, so backsplash quotes are the last blocker
+- [Cabinet end panel policy](cabinet-end-panel-policy.md) — panels at appliance flanks too; same sheet as the boxes now, and the B face points the opposite way on each
+- [Ryan reaches for existing shop idioms](ryan-reaches-for-existing-shop-idioms.md) — reuse a technique already in the plan before inventing new joinery
+- [Explain the shape before the numbers](explain-the-shape-before-the-numbers.md) — draw the junction first; one decision per turn
+- [Quoted lumber prices](quoted-lumber-prices.md) — 2026-12-23 all three ply sheets quoted; 1/2" is dearer than 3/4" because it is A-1 vs B-2, not a mis-quote
+- [Cut allowance and factory edges](cut-allowance-and-factory-edges.md) — 2026-12-24 every part cut 1/2" proud on all four sides, factory edge off all four sheet edges; +$793 and +20 h
+- [Check it reached him, not just computed](check-it-reached-him-not-just-computed.md) — "I don't see it" means my rendering or delivery broke, not his looking
+- [Carcass joinery: fully housed](carcass-joinery-dados-dropped.md) — no prefinished ply so glue is live; wall tops notched, wall bottoms rabbeted flush with a full-width doubler; shelves get a dropped maple nosing

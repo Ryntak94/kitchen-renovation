@@ -1,0 +1,16 @@
+{
+  "name": "kitchen-renovation",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Planning toolkit for a DIY shaker kitchen: frameless plywood cabinets, maple butcher block, professional backsplash.",
+  "scripts": {
+    "collect": "node scripts/collect.mjs",
+    "demo": "node scripts/collect.mjs --demo",
+    "validate": "node scripts/validate.mjs",
+    "build": "node scripts/build.mjs",
+    "serve": "node scripts/serve.mjs",
+    "test": "node scripts/test-render.mjs",
+    "check": "node scripts/validate.mjs && node scripts/build.mjs && node scripts/test-render.mjs"
+  }
+}

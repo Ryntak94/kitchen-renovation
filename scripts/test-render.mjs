@@ -1,0 +1,122 @@
+#!/usr/bin/env node
+// Renders every tab of the site in a DOM shim and reports failures.
+// Catches template bugs without needing a browser.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const dataJs = fs.readFileSync(path.join(ROOT, 'site', 'data.js'), 'utf8');
+const appJs = fs.readFileSync(path.join(ROOT, 'site', 'app.js'), 'utf8');
+
+const made = [];
+const stubEl = () => {
+  const e = {
+    innerHTML: '', textContent: '', style: {}, dataset: {}, value: '',
+    classList: { toggle() {}, add() {}, remove() {} },
+    setAttribute() {}, getAttribute() { return null; },
+    addEventListener() {}, appendChild() {}, closest: () => null,
+    querySelectorAll: () => [], querySelector: () => stubEl(),
+    get content() { return { firstElementChild: stubEl() }; },
+    set onclick(v) { this._onclick = v; }, get onclick() { return this._onclick; },
+  };
+  made.push(e);
+  return e;
+};
+
+const ctx = {
+  console,
+  localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+  location: { hash: '' },
+  document: {
+    getElementById: () => stubEl(),
+    querySelectorAll: () => [],
+    createElement: () => stubEl(),
+    documentElement: { setAttribute() {}, removeAttribute() {} },
+    addEventListener() {},
+  },
+};
+ctx.window = ctx;
+ctx.globalThis = ctx;
+
+vm.createContext(ctx);
+vm.runInContext(dataJs, ctx, { filename: 'data.js' });
+vm.runInContext(appJs, ctx, { filename: 'app.js' });
+
+const names = vm.runInContext('TABS.map(t => t.id)', ctx);
+let failures = 0;
+let totalBytes = 0;
+
+for (const id of names) {
+  try {
+    const html = vm.runInContext(`TABS.find(t => t.id === ${JSON.stringify(id)}).render()`, ctx);
+    if (typeof html !== 'string' || html.length < 50) throw new Error(`produced ${html?.length ?? 0} chars`);
+    if (/undefined|NaN|\[object Object\]/.test(html)) {
+      const m = html.match(/.{0,70}(undefined|NaN|\[object Object\]).{0,70}/);
+      throw new Error(`suspicious output: …${m[0]}…`);
+    }
+    const svgCount = (html.match(/<svg/g) || []).length;
+    const tableCount = (html.match(/<table/g) || []).length;
+    totalBytes += html.length;
+    console.log(`  ok  ${id.padEnd(12)} ${String(Math.round(html.length / 1024) + ' KB').padStart(7)}  ${svgCount} svg, ${tableCount} tables`);
+  } catch (e) {
+    failures++;
+    console.log(`  FAIL ${id.padEnd(12)} ${e.message}`);
+  }
+}
+
+// --- every issue link must resolve to a real tab and a real anchor --------
+const issues = vm.runInContext('K.issues', ctx);
+const rendered = {};
+const renderTab = (id) => {
+  if (!(id in rendered)) {
+    try { rendered[id] = vm.runInContext(`TABS.find(t => t.id === ${JSON.stringify(id)})?.render() ?? null`, ctx); }
+    catch (_) { rendered[id] = null; }
+  }
+  return rendered[id];
+};
+
+let linkCount = 0;
+let linkFailures = 0;
+for (const issue of issues) {
+  for (const link of issue.links || []) {
+    linkCount++;
+    const [tab, anchor] = String(link.href).split('/');
+    const html = renderTab(tab);
+    if (html == null) {
+      linkFailures++;
+      console.log(`  FAIL link "${link.label}" -> #${link.href} : no such tab "${tab}"`);
+      continue;
+    }
+    if (anchor && !html.includes(`id="${anchor}"`)) {
+      linkFailures++;
+      console.log(`  FAIL link "${link.label}" -> #${link.href} : "${tab}" has no anchor "${anchor}"`);
+    }
+  }
+}
+if (linkCount && !linkFailures) console.log(`  ok  ${linkCount} issue links all resolve`);
+if (!linkCount) console.log('  --  no issue links to check');
+
+// --- hash parsing round-trips -------------------------------------------
+const hashCases = [
+  ['', 'overview', null],
+  ['#cabinets', 'cabinets', null],
+  ['#cabinets/cab-B1', 'cabinets', 'cab-B1'],
+  ['#elevations/wall-W2', 'elevations', 'wall-W2'],
+  ['#prototype/proto-checks', 'prototype', 'proto-checks'],
+];
+let hashFailures = 0;
+for (const [hash, wantTab, wantAnchor] of hashCases) {
+  ctx.location.hash = hash;
+  const got = vm.runInContext('parseHash()', ctx);
+  if (got.tab !== wantTab || (got.anchor ?? null) !== wantAnchor) {
+    hashFailures++;
+    console.log(`  FAIL hash "${hash}" -> ${JSON.stringify(got)}, wanted {tab:"${wantTab}",anchor:${JSON.stringify(wantAnchor)}}`);
+  }
+}
+if (!hashFailures) console.log(`  ok  ${hashCases.length} hash routes parse correctly`);
+ctx.location.hash = '';
+
+console.log(`\n${names.length - failures}/${names.length} tabs rendered, ${Math.round(totalBytes / 1024)} KB total`);
+process.exit(failures + linkFailures + hashFailures ? 1 : 0);

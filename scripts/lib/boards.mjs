@@ -1,0 +1,327 @@
+// Turning a cut list into boards you can actually ask for at the counter.
+//
+// Board feet are how lumber is PRICED. They are not how it is SOLD: a yard
+// hands you boards of a fixed nominal width, and whether an order is cheap or
+// wasteful depends on how the strips you need rip out of that width. A part
+// list wanting 2 1/4" strips gets one strip out of a 1x4 and three out of a
+// 1x8, and the board-foot figure cannot see the difference.
+//
+// So: group the parts by the strip width they need, enumerate every rip
+// pattern that fits across each board on offer, and find the fewest boards
+// that cover the lengths. Then compare board widths on total cost, because
+// that comparison is the whole point and it is invisible in board feet.
+//
+// Choosing the board is only half of it. The other half is margin: how much
+// room a given board leaves for a knot, a blown cope, or a rip that wanders.
+// Linear inches left over is a misleading way to count that, so stripMargin
+// packs the real parts into the real strips and reports what is left in whole
+// spare PARTS — which is the unit a mistake is actually paid for in.
+
+import { STANDARDS } from './defaults.mjs';
+import { fmtIn } from './frac.mjs';
+
+export const CROSSCUT_PAD = 1;      // inches added per part, cut long then trimmed
+const r2 = (v) => Math.round(v * 100) / 100;
+
+/** Linear inches of each strip width a parts list needs. */
+export function stripRequirement(parts, pad = CROSSCUT_PAD) {
+  const need = new Map();
+  for (const p of parts) {
+    need.set(p.width, r2((need.get(p.width) || 0) + (p.length + pad) * p.qty));
+  }
+  return [...need.entries()].sort((a, b) => b[0] - a[0]);
+}
+
+/** Width a rip pattern consumes: the strips, plus a kerf between each pair. */
+export function patternWidth(counts, widths, kerf) {
+  const strips = counts.reduce((a, c) => a + c, 0);
+  if (!strips) return 0;
+  return counts.reduce((a, c, i) => a + c * widths[i], 0) + (strips - 1) * kerf;
+}
+
+/**
+ * Every way to rip a board of `usable` width into the given strip widths.
+ * Returns arrays of counts parallel to `widths`, dominated patterns included —
+ * a board ripped entirely to one width is often the right answer.
+ *
+ * `usable` should already have the width reserve taken off it: a pattern that
+ * fits only on a board at its exact nominal width is not a pattern, it is a
+ * wish.
+ */
+export function ripPatterns(usable, widths, kerf) {
+  const out = [];
+  const counts = widths.map(() => 0);
+  (function rec(i) {
+    if (i === widths.length) {
+      if (counts.some((c) => c > 0) && patternWidth(counts, widths, kerf) <= usable + 1e-9) {
+        out.push([...counts]);
+      }
+      return;
+    }
+    for (let n = 0; ; n++) {
+      counts[i] = n;
+      if (patternWidth(counts, widths, kerf) > usable + 1e-9) break;
+      rec(i + 1);
+    }
+    counts[i] = 0;
+  })(0);
+  return out;
+}
+
+/**
+ * Fewest boards of one size that cover the requirement — and, among the ways
+ * to do it in that many boards, the one that leaves the most room for error.
+ *
+ * Minimum board count is the easy half. The half that matters in the shop is
+ * which rip pattern you use once you have bought it: a 1x10 can be cut three
+ * wide strips and one narrow, or two and two, for the same money, and those
+ * are very different amounts of insurance.
+ *
+ * Margin is scored in whole spare PARTS, not in spare inches, and on the
+ * WORST-off width rather than the total. Inches lie here: three wide strips
+ * and one narrow looks better on linear footage than two and two, and is
+ * worse in the shop, because the spare inches pile onto the width that
+ * already had enough while the narrow strip still has room for exactly one
+ * mistake. A spare is only a spare if a whole part fits in it.
+ */
+function fewestBoards(need, patterns, boardLength, parts, std, maxBoards = 12) {
+  const widths = need.map(([w]) => w);
+  const want = need.map(([, lin]) => lin);
+  const EVAL_CAP = 50000;
+
+  const score = (pick) => {
+    const strips = widths.map((_, i) => pick.reduce((a, p) => a + p[i], 0));
+    const got = strips.map((n) => n * boardLength);
+    if (!want.every((v, i) => got[i] >= v - 1e-9)) return null;
+    const margins = widths.map((w, i) => stripMargin(parts, w, strips[i], boardLength, std));
+    if (margins.some((m) => m && m.unplaced > 0)) return null;   // does not really fit
+    const spares = margins.filter(Boolean).map((m) => m.spareLongest);
+    return {
+      worst: spares.length ? Math.min(...spares) : 0,
+      total: spares.reduce((a, v) => a + v, 0),
+    };
+  };
+
+  for (let n = 1; n <= maxBoards; n++) {
+    let best = null;
+    let evals = 0;
+    const pick = [];
+    (function rec(start) {
+      if (evals > EVAL_CAP) return;
+      if (pick.length === n) {
+        evals++;
+        const sc = score(pick);
+        if (sc && (!best || sc.worst > best.sc.worst
+          || (sc.worst === best.sc.worst && sc.total > best.sc.total))) {
+          best = { pick: [...pick], sc };
+        }
+        return;
+      }
+      for (let i = start; i < patterns.length; i++) {
+        pick.push(patterns[i]);
+        rec(i);
+        pick.pop();
+      }
+    })(0);
+    if (best) return best.pick;
+  }
+  return null;
+}
+
+/**
+ * How much room for error a strip supply really leaves, counted in parts.
+ *
+ * Linear inches left over is the wrong unit: 30" of spare strip is a whole
+ * spare rail or most of a wasted one depending on the part. So pack the real
+ * parts into the real strips, longest first, and then ask how many more
+ * copies of the longest part of that width would still fit. That number is
+ * what decides whether a knot or a blown cope costs you a trip back.
+ */
+export function stripMargin(parts, width, strips, stripLength, std) {
+  const mine = parts.filter((p) => p.width === width)
+    .flatMap((p) => Array.from({ length: p.qty }, () => ({ part: p.part, len: p.length })))
+    .sort((a, b) => b.len - a.len);
+  if (!mine.length || !strips) return null;
+  const trim = std.boardEndTrim ?? 1;
+  const kerf = std.kerf;
+  const cap = stripLength - trim;
+  const bins = Array.from({ length: strips }, () => cap);
+  const unplaced = [];
+  for (const piece of mine) {                       // first-fit-decreasing
+    const i = bins.findIndex((free) => free >= piece.len + kerf - 1e-9);
+    if (i < 0) { unplaced.push(piece); continue; }
+    bins[i] -= piece.len + kerf;
+  }
+  const longest = mine[0];
+  let spare = 0;
+  const free = [...bins];
+  for (;;) {
+    const i = free.findIndex((f) => f >= longest.len + kerf - 1e-9);
+    if (i < 0) break;
+    free[i] -= longest.len + kerf;
+    spare++;
+  }
+  return {
+    width,
+    strips,
+    parts: mine.length,
+    unplaced: unplaced.length,
+    freeInches: r2(bins.reduce((a, b) => a + b, 0)),
+    longestPart: longest.part,
+    longestLen: longest.len,
+    spareLongest: spare,
+  };
+}
+
+/**
+ * Plan a lumber purchase as boards.
+ *
+ * `stock` is a list of { nominal, actualWidth, pricePerLf } plus either
+ * lengthIn or lengthsIn — each length is costed as its own option, because
+ * length changes what fits as much as width does and the answer is rarely
+ * "the longest". One size and length is chosen for the whole order — nobody
+ * walks out of a lumberyard with a mixed bundle to save a dollar on one
+ * cabinet — but individual boards in that bundle may be ripped differently.
+ *
+ * Returns the cheapest option plus every option costed, so the drawing can
+ * show why the obvious board is the wrong one.
+ */
+export function planBoards(parts, stock, std = STANDARDS, opts = {}) {
+  const need = stripRequirement(parts);
+  if (!need.length || !stock?.length) return null;
+  const widths = need.map(([w]) => w);
+  const kerf = std.kerf;
+
+  // Expand each stock entry into one option per length on the rack.
+  const sizes = stock.flatMap((b) => (b.lengthsIn || [b.lengthIn])
+    .map((lengthIn) => ({ ...b, lengthIn, lengthFt: Math.round(lengthIn / 12) })));
+
+  const options = [];
+  for (const b of sizes) {
+    const reserve = std.boardWidthReserve ?? 0;
+    const patterns = ripPatterns(b.actualWidth - reserve, widths, kerf);
+    const usable = patterns.filter((p) => p.some((c) => c > 0));
+    if (!usable.length) {
+      options.push({ ...b, feasible: false,
+        why: `nothing fits: the narrowest strip wanted is ${Math.min(...widths)}" and the board is only ${b.actualWidth}" wide` });
+      continue;
+    }
+    const chosen = fewestBoards(need, usable, b.lengthIn, parts, std);
+    if (!chosen) {
+      options.push({ ...b, feasible: false, why: 'would take more boards than makes sense' });
+      continue;
+    }
+    // Collapse identical patterns so the rip plan reads as instructions.
+    const rips = [];
+    for (const p of chosen) {
+      const label = widths.map((w, i) => (p[i] ? `${p[i]} × ${fmtIn(w)}"` : null)).filter(Boolean).join(' + ');
+      const hit = rips.find((r) => r.label === label);
+      if (hit) hit.boards += 1; else rips.push({ label, boards: 1, counts: p });
+    }
+    const supplied = widths.map((_, i) => chosen.reduce((a, p) => a + p[i], 0) * b.lengthIn);
+    const leftover = widths.map((w, i) => ({ width: w, inches: r2(supplied[i] - need[i][1]) }))
+      .filter((l) => l.inches > 0.5);
+    // Widest rip pattern used, so spare width is the worst case across boards.
+    const widestUse = Math.max(...chosen.map((p) => patternWidth(p, widths, kerf)));
+    // Margin, per strip width, in whole spare parts.
+    const margin = widths.map((w, i) => stripMargin(
+      parts, w, chosen.reduce((a, p) => a + p[i], 0), b.lengthIn, std)).filter(Boolean);
+    const tightest = margin.length
+      ? margin.reduce((a, m) => (m.spareLongest < a.spareLongest ? m : a))
+      : null;
+    options.push({
+      ...b,
+      feasible: true,
+      boards: chosen.length,
+      lf: r2((chosen.length * b.lengthIn) / 12),
+      cost: r2(((chosen.length * b.lengthIn) / 12) * b.pricePerLf),
+      rips,
+      leftover,
+      margin,
+      tightest,
+      // Spare width left across the board after the rips — room for a board
+      // that comes in narrow, or one rip that wanders.
+      spareWidth: r2(b.actualWidth - widestUse),
+      widthYield: Math.round((widestUse / b.actualWidth) * 100),
+    });
+  }
+
+  const feasible = options.filter((o) => o.feasible).sort((a, b) => a.cost - b.cost || a.boards - b.boards);
+  if (!feasible.length) return { need, options, best: null };
+
+  // Cheapest is not the recommendation if it leaves no room for error. An
+  // order that only works when every cut is perfect is not an order, it is a
+  // bet — so nothing below the floor is ever recommended. Zero-margin options
+  // stay in the table, costed, so the saving is visible and declined on
+  // purpose rather than by accident.
+  const floor = std.boardMinSpareParts ?? 1;
+  const want = Math.max(floor, opts.minSpare ?? floor);
+  const atLeast = (n) => feasible.filter((o) => (o.tightest?.spareLongest ?? 0) >= n);
+
+  // Route A: one board size that meets the margin on its own.
+  const single = atLeast(want)[0] || null;
+  // Route B: the cheapest board that clears the floor, plus offcuts to top up
+  // whichever strip widths are still short. Usually cheaper, because extra
+  // margin on one width does not have to be bought as extra width on all.
+  const base = atLeast(floor)[0] || feasible[0];
+  const topUps = [];
+  for (const m of base.margin) {
+    const short = want - m.spareLongest;
+    if (short <= 0) continue;
+    const add = cheapestOffcut(m, short, sizes, std, kerf);
+    if (add) topUps.push(add);
+  }
+  const comboCost = r2(base.cost + topUps.reduce((a, t) => a + t.cost, 0));
+  const useCombo = topUps.length > 0 && (!single || comboCost < single.cost);
+
+  const best = useCombo ? base : (single || base);
+  const topUp = useCombo ? topUps : [];
+  const total = r2(best.cost + topUp.reduce((a, t) => a + t.cost, 0));
+
+  return {
+    need,
+    options,
+    best,
+    topUp,
+    minSpare: want,
+    total,
+    // What the order actually leaves you, top-ups counted.
+    margin: best.margin.map((m) => {
+      const add = topUp.filter((t) => t.width === m.width).reduce((a, t) => a + t.adds, 0);
+      return { ...m, spareLongest: m.spareLongest + add, toppedUp: add };
+    }),
+    alternatives: feasible.filter((o) => o !== best),
+    cheaper: feasible.filter((o) => o.cost < best.cost),
+    rejectedSingle: useCombo ? single : null,
+  };
+}
+
+/**
+ * The cheapest short length of any stock, ripped entirely to one width, that
+ * yields `count` more copies of a part.
+ *
+ * Buying margin as a whole wider or longer board buys it on every width at
+ * once, which is the expensive way when only one width is short. An offcut
+ * ripped to the width that is actually thin is almost always cheaper.
+ */
+function cheapestOffcut(margin, count, sizes, std, kerf) {
+  const { width: w, longestLen: len, longestPart: part } = margin;
+  const trim = std.boardEndTrim ?? 1;
+  const reserve = std.boardWidthReserve ?? 0;
+  let best = null;
+  for (const b of sizes) {
+    const perBoard = Math.floor((b.actualWidth - reserve + kerf) / (w + kerf));
+    if (perBoard < 1) continue;
+    for (let ft = 1; ft <= 10; ft++) {
+      const fits = Math.floor(((ft * 12) - trim + kerf) / (len + kerf)) * perBoard;
+      if (fits < count) continue;
+      const cost = r2(ft * b.pricePerLf);
+      if (!best || cost < best.cost) {
+        best = { nominal: b.nominal, lengthFt: ft, lf: ft, cost, adds: fits, pricePerLf: b.pricePerLf,
+                 strips: perBoard, width: w, part, quoted: b.quoted || null };
+      }
+      break;
+    }
+  }
+  return best;
+}

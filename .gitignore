@@ -1,0 +1,6 @@
+# Build output — regenerate with: node scripts/build.mjs
+site/data.js
+
+node_modules/
+.DS_Store
+*.log

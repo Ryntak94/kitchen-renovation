@@ -1,0 +1,374 @@
+<title>The Rabbeted Bottom</title>
+
+<style>
+  :root {
+    --paper:   #F1F0EA;
+    --card:    #FBFAF6;
+    --ink:     #23211C;
+    --ink-mid: #5A5549;
+    --rule:    #8D8779;
+    --hair:    #D3CFC2;
+    --accent:  #17597F;
+    --ply:     #E4DCC8;
+    --void:    #B9B2A0;
+    --warn:    #9C4426;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper:   #15171A;
+      --card:    #1C1F22;
+      --ink:     #E9E7E0;
+      --ink-mid: #A8A79E;
+      --rule:    #76786F;
+      --hair:    #33363A;
+      --accent:  #5FAAD6;
+      --ply:     #2A2B26;
+      --void:    #0B0C0D;
+      --warn:    #D0714C;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper:   #15171A;
+    --card:    #1C1F22;
+    --ink:     #E9E7E0;
+    --ink-mid: #A8A79E;
+    --rule:    #76786F;
+    --hair:    #33363A;
+    --accent:  #5FAAD6;
+    --ply:     #2A2B26;
+    --void:    #0B0C0D;
+    --warn:    #D0714C;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+    font-size: 17px; line-height: 1.6; margin: 0; padding: 0 20px 96px;
+  }
+  .sheet { max-width: 1040px; margin: 0 auto; }
+  .col   { max-width: 64ch; }
+
+  .titleblock {
+    display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 32px;
+    border-bottom: 2px solid var(--ink); padding: 56px 0 14px; margin-bottom: 40px;
+  }
+  .titleblock h1 {
+    font-size: clamp(30px, 5vw, 46px); line-height: 1.04;
+    letter-spacing: -0.015em; margin: 0; flex: 1 1 320px; text-wrap: balance;
+  }
+  .stamp {
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--ink-mid); display: flex; flex-direction: column; gap: 3px; text-align: right;
+  }
+  .stamp b { color: var(--ink); font-weight: 600; letter-spacing: 0.1em; }
+
+  h2 { font-size: 25px; line-height: 1.2; margin: 56px 0 4px; letter-spacing: -0.01em; text-wrap: balance; }
+  h2 + .eyebrow { margin-top: 0; }
+  .eyebrow {
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--accent); margin: 0 0 18px;
+  }
+  p { margin: 0 0 18px; }
+  strong { font-weight: 600; }
+  .lede { font-size: 19px; color: var(--ink-mid); }
+  .dim { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+         font-size: 0.88em; font-variant-numeric: tabular-nums; }
+
+  figure {
+    margin: 32px 0 40px; background: var(--card); border: 1px solid var(--hair);
+    border-radius: 2px; padding: 20px 20px 0; overflow-x: auto;
+  }
+  figure svg { display: block; width: 100%; min-width: 620px; height: auto; color: var(--ink); }
+  figcaption {
+    border-top: 1px solid var(--hair); margin-top: 12px; padding: 12px 0 16px;
+    font-size: 14.5px; color: var(--ink-mid); line-height: 1.5; max-width: 72ch;
+  }
+  figcaption b { color: var(--ink); font-weight: 600; }
+
+  .tablewrap { overflow-x: auto; margin: 26px 0 34px; }
+  table { border-collapse: collapse; width: 100%; min-width: 460px; font-size: 15px; }
+  caption {
+    text-align: left; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--ink-mid); padding-bottom: 10px;
+  }
+  th, td { text-align: left; padding: 9px 14px 9px 0; border-bottom: 1px solid var(--hair); }
+  thead th {
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--ink-mid); font-weight: 500; border-bottom-color: var(--rule);
+  }
+  td.num, th.num {
+    text-align: right; padding-right: 0;
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  tr.pick td { color: var(--accent); font-weight: 600; }
+
+  ol.notes { counter-reset: n; list-style: none; padding: 0; margin: 24px 0 0; }
+  ol.notes li { counter-increment: n; position: relative; padding: 0 0 20px 44px; margin: 0; }
+  ol.notes li::before {
+    content: counter(n, decimal-leading-zero); position: absolute; left: 0; top: 2px;
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 12px; letter-spacing: 0.06em; color: var(--accent);
+    border: 1px solid var(--hair); border-radius: 2px; padding: 2px 6px;
+  }
+  ol.notes li b { display: block; }
+
+  hr { border: 0; border-top: 1px solid var(--hair); margin: 56px 0 0; }
+  .foot {
+    font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 11.5px; letter-spacing: 0.06em; color: var(--ink-mid); padding-top: 14px;
+  }
+</style>
+
+<div class="sheet">
+
+  <header class="titleblock">
+    <h1>The Rabbeted Bottom</h1>
+    <div class="stamp">
+      <span><b>every box &middot; both tiers</b></span>
+      <span>tongue in a nominal dado</span>
+      <span>scale as noted</span>
+    </div>
+  </header>
+
+  <div class="col">
+    <p class="lede">Every bottom panel in the kitchen is rabbeted on its underside at each end, so only a tongue enters the dado and the panel&rsquo;s underside finishes level with the sides&rsquo; bottom edges.</p>
+    <p>The dado&rsquo;s lower cheek still sits 3/8&Prime; up &mdash; that shoulder is what the bottom bears on, and it is the whole reason the housing is a dado and not a notch. What changed is that the panel no longer sits up there with it.</p>
+  </div>
+
+  <p class="eyebrow">Figure 1 &mdash; section through the end of any bottom, scale 4&times;</p>
+  <figure>
+    <svg viewBox="0 0 760 400" role="img"
+         aria-label="Section through the end of a cabinet bottom panel. The side is 3/4 inch thick with a 3/8 inch wide, 1/4 inch deep dado whose lower cheek sits 3/8 inch above the side's bottom edge. The bottom panel is rabbeted 1/4 inch by 3/8 inch on its underside at the end, leaving a 3/8 inch tongue at the top which sits in the dado. The panel's rabbet shoulder bears on the cheek and the panel's underside finishes level with the side's bottom edge.">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,1 L9,5 L0,9 z" fill="currentColor"/>
+        </marker>
+        <clipPath id="clipSide">
+          <path d="M120,110 L180,110 L180,220 L160,220 L160,250 L180,250 L180,280 L120,280 Z"/>
+        </clipPath>
+        <clipPath id="clipPanel">
+          <path d="M160,220 L640,220 L640,280 L180,280 L180,250 L160,250 Z"/>
+        </clipPath>
+      </defs>
+
+      <path d="M120,110 L180,110 L180,220 L160,220 L160,250 L180,250 L180,280 L120,280 Z"
+            fill="var(--ply)" stroke="currentColor" stroke-width="2"/>
+      <g clip-path="url(#clipSide)" stroke="var(--rule)" stroke-width="1" opacity="0.55">
+        <line x1="132" y1="110" x2="132" y2="280"/><line x1="144" y1="110" x2="144" y2="280"/>
+        <line x1="156" y1="110" x2="156" y2="280"/><line x1="168" y1="110" x2="168" y2="280"/>
+      </g>
+
+      <path d="M160,220 L640,220 L640,280 L180,280 L180,250 L160,250 Z"
+            fill="var(--ply)" stroke="currentColor" stroke-width="2"/>
+      <g clip-path="url(#clipPanel)" stroke="var(--rule)" stroke-width="1" opacity="0.55">
+        <line x1="160" y1="232" x2="640" y2="232"/><line x1="160" y1="244" x2="640" y2="244"/>
+        <line x1="160" y1="256" x2="640" y2="256"/><line x1="160" y1="268" x2="640" y2="268"/>
+      </g>
+
+      <path d="M640,215 l14,10 l-14,10 l14,10 l-14,10 l14,10 l-14,10 l14,10"
+            fill="none" stroke="currentColor" stroke-width="1.5"/>
+
+      <line x1="96" y1="280" x2="330" y2="280" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="5 4"/>
+      <text x="96" y="298" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--warn)">one plane &mdash; panel underside, side edge, back edge</text>
+
+      <g stroke="currentColor" stroke-width="1" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="currentColor">
+        <line x1="92" y1="220" x2="92" y2="250" marker-start="url(#ar)" marker-end="url(#ar)"/>
+        <line x1="86" y1="220" x2="116" y2="220" stroke-width="0.75"/>
+        <line x1="86" y1="250" x2="116" y2="250" stroke-width="0.75"/>
+        <text x="84" y="241" text-anchor="end">3/8&Prime; tongue</text>
+        <line x1="92" y1="250" x2="92" y2="280" marker-start="url(#ar)" marker-end="url(#ar)"/>
+        <text x="84" y="271" text-anchor="end">3/8&Prime; cheek</text>
+
+        <line x1="120" y1="94" x2="180" y2="94" marker-start="url(#ar)" marker-end="url(#ar)"/>
+        <line x1="120" y1="88" x2="120" y2="116" stroke-width="0.75"/>
+        <line x1="180" y1="88" x2="180" y2="116" stroke-width="0.75"/>
+        <text x="150" y="82" text-anchor="middle">3/4&Prime;</text>
+
+        <line x1="160" y1="178" x2="180" y2="178" marker-start="url(#ar)" marker-end="url(#ar)"/>
+        <text x="186" y="182">1/4&Prime; deep &mdash; the same cutter height as every housing</text>
+      </g>
+
+      <g font-family="ui-monospace, Menlo, monospace" font-size="12.5" fill="currentColor">
+        <text x="150" y="136" text-anchor="middle" letter-spacing="0.08em">SIDE</text>
+        <text x="420" y="256" text-anchor="middle" letter-spacing="0.08em">BOTTOM PANEL</text>
+      </g>
+
+      <g stroke="currentColor" stroke-width="1" fill="currentColor" font-family="ui-monospace, Menlo, monospace" font-size="12">
+        <line x1="330" y1="330" x2="176" y2="254" marker-end="url(#ar)"/>
+        <text x="336" y="334">the panel&rsquo;s rabbet shoulder bears on the cheek here</text>
+      </g>
+    </svg>
+    <figcaption><b>The tongue goes in the dado; everything below it stops at the side&rsquo;s inner face.</b> Because the dado takes the tongue and not the sheet, its width is a <em>nominal</em> number &mdash; 3/8&Prime; on a plain 3/4&Prime; bottom, 5/8&Prime; where a doubler takes the panel to 1&Prime;. That makes this the one housing on the job you don&rsquo;t caliper: cut the dado to the number, then creep the rabbet down until the tongue drops in and let the sheet&rsquo;s real thickness land in the rabbet, where it doesn&rsquo;t matter.</figcaption>
+  </figure>
+
+  <h2>Why it is every bottom, not just the wall boxes</h2>
+  <p class="eyebrow">Figure 2 &mdash; base cabinet at the toe kick, front elevation, scale 1:1 vertically</p>
+  <figure>
+    <svg viewBox="0 0 760 400" role="img"
+         aria-label="Two front elevations of the bottom of a base cabinet at the toe kick. On the left, the bottom panel sits 3/8 inch above the sides' bottom edges, and because the 4 and a half inch toe kick skin tops out at the sides' bottom edges there is a continuous 3/8 inch slot between the kick skin and the panel, bounded by the 3/4 inch leg of the side. On the right, the rabbeted panel finishes level with the sides, so the kick skin meets the panel and the slot is gone.">
+      <defs>
+        <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,1 L9,5 L0,9 z" fill="currentColor"/>
+        </marker>
+        <pattern id="floor" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2="10" stroke="var(--rule)" stroke-width="1"/>
+        </pattern>
+      </defs>
+
+      <!-- ============ BEFORE ============ -->
+      <g font-family="ui-monospace, Menlo, monospace" font-size="12" letter-spacing="0.1em" fill="var(--warn)">
+        <text x="60" y="58">PANEL SITS 3/8&Prime; UP</text>
+      </g>
+      <rect x="93" y="147" width="247" height="198" fill="var(--ply)" opacity="0.45" stroke="var(--rule)" stroke-width="1"/>
+      <text x="216" y="258" font-family="ui-monospace, Menlo, monospace" font-size="11.5" fill="var(--ink-mid)" text-anchor="middle">toe kick skin, 4 1/2&Prime;</text>
+      <text x="216" y="276" font-family="ui-monospace, Menlo, monospace" font-size="11.5" fill="var(--ink-mid)" text-anchor="middle">set back 3&Prime; (behind)</text>
+      <rect x="93" y="130" width="247" height="17" fill="var(--void)"/>
+      <rect x="60" y="97" width="280" height="33" fill="var(--ply)" stroke="currentColor" stroke-width="2"/>
+      <rect x="60" y="70" width="33" height="77" fill="var(--ply)" stroke="currentColor" stroke-width="2"/>
+      <line x1="40" y1="345" x2="360" y2="345" stroke="currentColor" stroke-width="2"/>
+      <rect x="40" y="345" width="320" height="12" fill="url(#floor)"/>
+      <g stroke="var(--warn)" stroke-width="1.25" fill="var(--warn)" font-family="ui-monospace, Menlo, monospace" font-size="12">
+        <line x1="400" y1="100" x2="300" y2="136" marker-end="url(#ar2)"/>
+        <text x="368" y="94" text-anchor="end">3/8&Prime; slot, the whole length of the run</text>
+      </g>
+      <g stroke="currentColor" stroke-width="1" fill="currentColor" font-family="ui-monospace, Menlo, monospace" font-size="12">
+        <line x1="30" y1="147" x2="30" y2="345" marker-start="url(#ar2)" marker-end="url(#ar2)"/>
+        <text x="24" y="250" text-anchor="end" transform="rotate(-90 24 250)">4 1/2&Prime;</text>
+      </g>
+      <text x="76" y="166" font-family="ui-monospace, Menlo, monospace" font-size="11" fill="currentColor" text-anchor="middle">leg</text>
+
+      <!-- ============ AFTER ============ -->
+      <g font-family="ui-monospace, Menlo, monospace" font-size="12" letter-spacing="0.1em" fill="var(--accent)">
+        <text x="420" y="58">RABBETED &mdash; PANEL LEVEL</text>
+      </g>
+      <rect x="453" y="147" width="247" height="198" fill="var(--ply)" opacity="0.45" stroke="var(--rule)" stroke-width="1"/>
+      <text x="576" y="258" font-family="ui-monospace, Menlo, monospace" font-size="11.5" fill="var(--ink-mid)" text-anchor="middle">toe kick skin, 4 1/2&Prime;</text>
+      <text x="576" y="276" font-family="ui-monospace, Menlo, monospace" font-size="11.5" fill="var(--ink-mid)" text-anchor="middle">set back 3&Prime; (behind)</text>
+      <rect x="420" y="114" width="280" height="33" fill="var(--ply)" stroke="currentColor" stroke-width="2"/>
+      <rect x="420" y="70" width="33" height="77" fill="var(--ply)" stroke="currentColor" stroke-width="2"/>
+      <line x1="400" y1="345" x2="720" y2="345" stroke="currentColor" stroke-width="2"/>
+      <rect x="400" y="345" width="320" height="12" fill="url(#floor)"/>
+      <g stroke="var(--accent)" stroke-width="1.25" fill="var(--accent)" font-family="ui-monospace, Menlo, monospace" font-size="12">
+        <line x1="640" y1="100" x2="600" y2="142" marker-end="url(#ar2)"/>
+        <text x="648" y="96">kick meets the panel</text>
+      </g>
+
+      <line x1="382" y1="40" x2="382" y2="360" stroke="var(--hair)" stroke-width="1"/>
+    </svg>
+    <figcaption><b>This is the half I had wrong.</b> <code>toeKickHeight</code> is floor-to-underside-of-<em>box</em>, and a base box&rsquo;s lowest plane is the sides&rsquo; bottom edges &mdash; so the 4&nbsp;1/2&Prime; kick skin tops out at 4.500&Prime; while the panel&rsquo;s underside sat at 4.875&Prime;. That leaves a continuous 3/8&Prime; slot along the top of every toe kick, closed only by the 3/4&Prime; leg at each end: an H in section, a dark line at a grazing angle, and a path for crumbs into the kick void. The same rabbet closes it, which is why it is now every bottom and not just the hanging ones.</figcaption>
+  </figure>
+
+  <h2>Two answers for a wide bottom</h2>
+  <p class="eyebrow">Figure 3 &mdash; schematic, thicknesses exaggerated</p>
+  <figure>
+    <svg viewBox="0 0 760 330" role="img"
+         aria-label="Two schematics. On the left, a base cabinet bottom spanning between its sides with an adjustable leveler foot under the middle reaching down to the floor. On the right, a wall cabinet bottom spanning between its sides with a quarter inch plywood doubler laminated to its top face, and nothing below it.">
+      <defs>
+        <marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,1 L9,5 L0,9 z" fill="currentColor"/>
+        </marker>
+      </defs>
+
+      <!-- base: prop from below -->
+      <rect x="60" y="90" width="20" height="90" fill="var(--ply)" stroke="currentColor" stroke-width="2"/>
+      <rect x="300" y="90" width="20" height="90" fill="var(--ply)" stroke="currentColor" stroke-width="2"/>
+      <rect x="60" y="160" width="260" height="20" fill="var(--ply)" stroke="currentColor" stroke-width="2"/>
+      <rect x="180" y="180" width="20" height="62" fill="var(--accent)" fill-opacity="0.25" stroke="var(--accent)" stroke-width="2"/>
+      <line x1="190" y1="238" x2="190" y2="188" stroke="var(--accent)" stroke-width="2" marker-end="url(#ar3)"/>
+      <line x1="40" y1="242" x2="340" y2="242" stroke="currentColor" stroke-width="2"/>
+      <g font-family="ui-monospace, Menlo, monospace" font-size="12" fill="currentColor">
+        <text x="190" y="70" text-anchor="middle" letter-spacing="0.09em">STANDS ON THE FLOOR</text>
+        <text x="190" y="272" text-anchor="middle" fill="var(--accent)">one more leveler under the middle</text>
+        <text x="190" y="294" text-anchor="middle" fill="var(--ink-mid)">B6 &middot; B7 &middot; B8 &mdash; bottoms over 30&Prime;</text>
+      </g>
+
+      <line x1="382" y1="50" x2="382" y2="300" stroke="var(--hair)" stroke-width="1"/>
+
+      <!-- wall: stiffen the panel -->
+      <rect x="440" y="90" width="20" height="90" fill="var(--ply)" stroke="currentColor" stroke-width="2"/>
+      <rect x="680" y="90" width="20" height="90" fill="var(--ply)" stroke="currentColor" stroke-width="2"/>
+      <rect x="440" y="160" width="260" height="20" fill="var(--ply)" stroke="currentColor" stroke-width="2"/>
+      <rect x="440" y="146" width="260" height="14" fill="var(--accent)" fill-opacity="0.25" stroke="var(--accent)" stroke-width="2"/>
+      <g font-family="ui-monospace, Menlo, monospace" font-size="12" fill="currentColor">
+        <text x="570" y="70" text-anchor="middle" letter-spacing="0.09em">HANGS ON THE WALL</text>
+        <text x="570" y="272" text-anchor="middle" fill="var(--accent)">1/4&Prime; doubler laminated on top</text>
+        <text x="570" y="294" text-anchor="middle" fill="var(--ink-mid)">WC2 &middot; WC5 &middot; WC6 &mdash; bottoms over 30&Prime;</text>
+      </g>
+      <text x="570" y="226" font-family="ui-monospace, Menlo, monospace" font-size="12" fill="var(--ink-mid)" text-anchor="middle">nothing to prop against</text>
+    </svg>
+    <figcaption><b>Same problem, two answers, and a box never gets both.</b> <code>propFromBelow</code> on the cabinet type decides which: a box standing on the floor can take a foot under the middle, a box hanging on a wall cannot, so the panel itself is stiffened instead. The doubler runs full width out to the ends &mdash; glue both layers proud, then trim and rabbet the pair as one 1&Prime; board, which is what keeps the two ends registered. That costs a 5/8&Prime; dado on those six sides instead of 3/8&Prime;, which is one more fence setting and nothing else.</figcaption>
+  </figure>
+
+  <h2>Dado width by box</h2>
+  <div class="tablewrap">
+    <table>
+      <caption>no bottom on this job is calipered</caption>
+      <thead>
+        <tr><th>Boxes</th><th class="num">Bottom span</th><th class="num">Panel</th><th class="num">Dado</th><th>Wide-span help</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>B1, B2, B4 &mdash; and the prototype</td><td class="num">17&Prime;&ndash;29&Prime;</td><td class="num">3/4&Prime;</td><td class="num">3/8&Prime;</td><td>&mdash;</td></tr>
+        <tr><td>B6, B7, B8</td><td class="num">33&Prime;&ndash;33 7/16&Prime;</td><td class="num">3/4&Prime;</td><td class="num">3/8&Prime;</td><td>centre leveler</td></tr>
+        <tr><td>WC3, WC4, WC7&ndash;WC12</td><td class="num">21 1/2&Prime;&ndash;27 1/4&Prime;</td><td class="num">3/4&Prime;</td><td class="num">3/8&Prime;</td><td>&mdash;</td></tr>
+        <tr class="pick"><td>WC2, WC5, WC6</td><td class="num">32 5/8&Prime;&ndash;37 3/4&Prime;</td><td class="num">1&Prime;</td><td class="num">5/8&Prime;</td><td>1/4&Prime; doubler</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>What the doubler buys</h2>
+  <div class="col">
+    <p>WC2&rsquo;s bottom spans 37&nbsp;3/4&Prime; and is the widest panel in the kitchen. Loaded hard &mdash; 20&nbsp;lb per square foot, or 119&nbsp;lb &mdash; and allowing for plywood creep roughly doubling deflection under sustained load. A 3/8&Prime; tongue is far too limber to carry an end moment, so the panel hinges at the dado and behaves as <em>pinned</em>: design to that row, not the fixed one.</p>
+  </div>
+  <div class="tablewrap">
+    <table>
+      <caption>WC2 bottom &mdash; mid-span deflection after creep</caption>
+      <thead><tr><th>Build</th><th>End condition</th><th class="num">Sag</th><th class="num">Span ratio</th></tr></thead>
+      <tbody>
+        <tr><td>3/4&Prime; bottom</td><td>fixed in the dados</td><td class="num">0.032&Prime;</td><td class="num">L/1174</td></tr>
+        <tr><td>3/4&Prime; bottom</td><td>pinned &mdash; where the tongue puts you</td><td class="num">0.161&Prime;</td><td class="num">L/235</td></tr>
+        <tr class="pick"><td>+ 1/4&Prime; doubler</td><td>pinned</td><td class="num">0.068&Prime;</td><td class="num">L/555</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="col">
+    <p>Locally the tongue is nowhere near its limits &mdash; 7&nbsp;psi of shear against about 75, and the bearing on the cheek is identical to what a full-thickness dado gave. Nothing got weaker where the parts touch. What was lost is an end restraint the plan should never have been counting on, and the doubler makes the question stop mattering: <span class="dim">0.068&Prime;</span> assuming the worst end condition is better than the old <em>best</em> case.</p>
+  </div>
+
+  <h2>Cut list &mdash; doublers</h2>
+  <div class="tablewrap">
+    <table>
+      <caption>&frac14;&Prime; maple plywood, full size, laminated to the top face</caption>
+      <thead><tr><th>Cabinet</th><th class="num">Doubler</th><th class="num">Area</th></tr></thead>
+      <tbody>
+        <tr><td>WC2 &mdash; over the fridge</td><td class="num">37 3/4&Prime; &times; 22 3/4&Prime;</td><td class="num">5.96 sq ft</td></tr>
+        <tr><td>WC5</td><td class="num">32 5/8&Prime; &times; 13 3/4&Prime;</td><td class="num">3.12 sq ft</td></tr>
+        <tr><td>WC6</td><td class="num">32 5/8&Prime; &times; 13 3/4&Prime;</td><td class="num">3.12 sq ft</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="col">
+    <p>No sheet goods at all: sheet&nbsp;4 of the &frac14;&Prime; plywood was only 13% full, so all three land on stock already being bought.</p>
+  </div>
+
+  <h2>At the bench</h2>
+  <ol class="notes col">
+    <li><b>Rabbet the underside, never the top.</b> The tongue belongs at the top of the panel&rsquo;s end because the cheek it bears on is below it. Cut the wrong face and the panel finishes 3/8&Prime; proud of the sides instead of flush &mdash; and you would be nineteen parts in before you noticed.</li>
+    <li><b>Cut the dado to the tongue, not to the sheet.</b> 3/8&Prime; or 5/8&Prime;, both dead nominal. Then creep the rabbet down until the tongue drops in. This is the one housing on the job you don&rsquo;t caliper.</li>
+    <li><b>Four things land in one plane now</b> &mdash; both side edges, the back&rsquo;s bottom edge and the panel&rsquo;s underside. On a base box all four bear on the levelers and the ledger, so cut them straight or the box rocks.</li>
+    <li><b>Laminate before you machine.</b> On WC2, WC5 and WC6, glue the doubler on with both layers proud, then trim the pair to length and rabbet them as one 1&Prime; board. Machining after the glue-up is what registers the two ends, and it is why the doubler can run full width.</li>
+    <li><b>The centre leveler needs no extra reach.</b> It used to have to stand 3/8&Prime; taller than the corner feet to touch the floor. With the panel flush it sits in the same plane. Still fit it last, and wind up only until it kisses &mdash; wound hard it crowns the bottom and lifts the box off its corner bearing.</li>
+    <li><b>Depth stays 1/4&Prime;.</b> Only the dado&rsquo;s width changes, so one cutter height still covers the whole kitchen. This adds a fence setting, not a setup.</li>
+  </ol>
+
+  <hr>
+  <p class="foot">Wired &mdash; thresholds are a 30&Prime; bottom span for both the centre leveler and the doubler.</p>
+
+</div>

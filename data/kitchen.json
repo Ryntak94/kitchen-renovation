@@ -1,0 +1,695 @@
+{
+  "schemaVersion": 1,
+  "project": {
+    "name": "Kitchen remodel",
+    "targetStart": null,
+    "notes": "U-shape, 96\" ceiling, wall cabinets 42\" to the ceiling. 36\" range with a wall-mount vent hood. Diagonal lazy-susan bases at both corners."
+  },
+  "standards": {
+    "ceilingHeight": 96,
+    "wallBoxHeight": 42
+  },
+  "materials": {
+    "backsplash": {
+      "tilePricePerSqFt": 12,
+      "laborPricePerSqFt": 18,
+      "setMaterialsPerSqFt": 3,
+      "trimPricePerLf": 9,
+      "minimumJobCharge": 400,
+      "budgetCap": 1500
+    }
+  },
+  "sheetChoices": {
+    "box": "ply-0.75-maple",
+    "back": "ply-0.5-maple",
+    "drawer": "ply-0.5-maple",
+    "panel": "ply-0.25-maple"
+  },
+  "finishPlan": {
+    "painted": true,
+    "notes": "Sprayed waterborne alkyd, satin"
+  },
+  "walls": [
+    {
+      "id": "W1",
+      "label": "Sink wall",
+      "length": 167,
+      "height": 96,
+      "insideCornerAtStart": true,
+      "insideCornerAtEnd": false,
+      "openings": [
+        {
+          "kind": "window",
+          "label": "Window over sink",
+          "start": 62.5,
+          "width": 37.25,
+          "sillHeight": 46.5,
+          "headHeight": 82,
+          "notes": "Sill starts 62 1/2\" from the corner, 37 1/4\" wide. Glass 34\" wide centred in it at 64.125\"-98.125\", and 48\"-82\" above the floor (sill bottom 46 1/2\", sill 1 1/2\" thick)."
+        }
+      ],
+      "notes": "Position 0 is the L corner shared with W2. Far end (167\") is open and exposed.",
+      "mirrored": false,
+      "datumLabel": "the W2 corner (position 0)"
+    },
+    {
+      "id": "W2",
+      "label": "Oven/stove wall",
+      "length": 150,
+      "height": 96,
+      "insideCornerAtStart": true,
+      "insideCornerAtEnd": true,
+      "openings": [],
+      "notes": "Position 0 is the W3 corner, 150\" is the W1 corner.",
+      "mirrored": false,
+      "datumLabel": "the W3 corner (position 0)"
+    },
+    {
+      "id": "W3",
+      "label": "Fridge wall",
+      "length": 104.75,
+      "height": 96,
+      "insideCornerAtStart": true,
+      "insideCornerAtEnd": false,
+      "openings": [],
+      "notes": "Position 0 is the L corner shared with W2. Far end (104 3/4\") is open and exposed.",
+      "mirrored": true,
+      "datumLabel": "the W2 corner (position 0)"
+    }
+  ],
+  "appliances": [
+    {
+      "id": "RANGE-1",
+      "kind": "range",
+      "label": "36\" slide-in range",
+      "wall": "W2",
+      "position": 57,
+      "width": 36,
+      "notes": "Centered: 57\" of wall each side"
+    },
+    {
+      "id": "FRIDGE-1",
+      "kind": "fridge",
+      "label": "Fridge",
+      "wall": "W3",
+      "position": 40.25,
+      "width": 38.75,
+      "depth": 36,
+      "notes": "40 1/4\" to the W2 corner side, 25 3/4\" on the far side"
+    },
+    {
+      "id": "DW-1",
+      "kind": "dishwasher",
+      "label": "Dishwasher",
+      "wall": "W1",
+      "position": 39,
+      "width": 24,
+      "notes": "Specified: 24\" space, 15\" cabinet between it and the corner"
+    },
+    {
+      "id": "SINK-1",
+      "kind": "sink",
+      "label": "30\" sink (size unconfirmed)",
+      "wall": "W1",
+      "position": 66.125,
+      "width": 30,
+      "depth": 19,
+      "mount": "drop-in",
+      "notes": "Centred on the window glass at 81.125\". Sink size still unconfirmed (30\" assumed)."
+    },
+    {
+      "id": "HOOD-1",
+      "kind": "hood",
+      "label": "36\" wall-mount vent hood",
+      "wall": "W2",
+      "position": 57,
+      "width": 36,
+      "height": 30,
+      "bottomHeight": 66,
+      "notes": "Chimney runs 66\" to the 96\" ceiling. 30\" above the cooking surface."
+    }
+  ],
+  "cabinets": [
+    {
+      "id": "B1",
+      "label": "Left of range",
+      "type": "base",
+      "wall": "W2",
+      "position": 39,
+      "width": 18,
+      "front": {
+        "kind": "drawers",
+        "drawerCount": 3
+      },
+      "shelves": 0,
+      "notes": "Between the corner susan and the range"
+    },
+    {
+      "id": "B2",
+      "label": "Right of range",
+      "type": "base",
+      "wall": "W2",
+      "position": 93,
+      "width": 18,
+      "front": {
+        "kind": "drawers",
+        "drawerCount": 3
+      },
+      "shelves": 0,
+      "notes": "Between the range and the corner susan"
+    },
+    {
+      "id": "B4",
+      "label": "Right of fridge",
+      "type": "base",
+      "wall": "W3",
+      "position": 79,
+      "width": 25.75,
+      "front": {
+        "kind": "drawer-over-doors",
+        "topDrawerHeight": 6,
+        "doorCount": 2
+      },
+      "shelves": 1,
+      "exposedEnds": true,
+      "notes": "Open end to the room \u2014 finished end panel"
+    },
+    {
+      "id": "B6",
+      "label": "Sink base",
+      "type": "base",
+      "wall": "W1",
+      "position": 64.125,
+      "width": 34,
+      "front": {
+        "kind": "sink",
+        "doorCount": 2,
+        "falseFront": false
+      },
+      "shelves": 0,
+      "notes": "Centred on the sink, which is centred on the window. 1.125\" divider from the dishwasher."
+    },
+    {
+      "id": "B7",
+      "label": "Drawer bank",
+      "type": "base",
+      "wall": "W1",
+      "position": 98.125,
+      "width": 34.4375,
+      "front": {
+        "kind": "drawers",
+        "drawerCount": 3
+      },
+      "shelves": 0,
+      "notes": "Draft"
+    },
+    {
+      "id": "B8",
+      "label": "End drawer bank",
+      "type": "base",
+      "wall": "W1",
+      "position": 132.5625,
+      "width": 34.4375,
+      "front": {
+        "kind": "drawers",
+        "drawerCount": 3
+      },
+      "shelves": 0,
+      "exposedEnds": true,
+      "notes": "Draft. Open end to the room \u2014 finished end panel"
+    },
+    {
+      "id": "WC2",
+      "label": "Over the fridge",
+      "type": "wall",
+      "wall": "W3",
+      "position": 40.25,
+      "width": 38.75,
+      "height": 26,
+      "bottomHeight": 70,
+      "depth": 24,
+      "front": {
+        "kind": "doors",
+        "doorCount": 2
+      },
+      "shelves": 0,
+      "notes": "DRAFT \u2014 assumes a 70\" fridge. 70\"-96\" to the ceiling, 24\" deep to sit flush with the fridge."
+    },
+    {
+      "id": "WC3",
+      "label": "Left of window",
+      "type": "wall",
+      "wall": "W1",
+      "position": 12,
+      "width": 25.25,
+      "front": {
+        "kind": "doors",
+        "doorCount": 2
+      },
+      "shelves": 3,
+      "notes": "DRAFT"
+    },
+    {
+      "id": "WC4",
+      "label": "Left of window",
+      "type": "wall",
+      "wall": "W1",
+      "position": 37.25,
+      "width": 25.25,
+      "front": {
+        "kind": "doors",
+        "doorCount": 2
+      },
+      "shelves": 3,
+      "notes": "DRAFT"
+    },
+    {
+      "id": "WC5",
+      "label": "Right of window",
+      "type": "wall",
+      "wall": "W1",
+      "position": 99.75,
+      "width": 33.625,
+      "front": {
+        "kind": "doors",
+        "doorCount": 2
+      },
+      "shelves": 3,
+      "notes": "DRAFT"
+    },
+    {
+      "id": "WC6",
+      "label": "End of sink wall",
+      "type": "wall",
+      "wall": "W1",
+      "position": 133.375,
+      "width": 33.625,
+      "front": {
+        "kind": "doors",
+        "doorCount": 2
+      },
+      "shelves": 3,
+      "notes": "DRAFT \u2014 open end, needs a finished side",
+      "exposedEnds": true
+    },
+    {
+      "id": "WC7",
+      "label": "Left of microwave",
+      "type": "wall",
+      "wall": "W2",
+      "position": 12,
+      "width": 22.5,
+      "front": {
+        "kind": "doors",
+        "doorCount": 2
+      },
+      "shelves": 3,
+      "notes": "DRAFT"
+    },
+    {
+      "id": "WC8",
+      "label": "Left of microwave",
+      "type": "wall",
+      "wall": "W2",
+      "position": 34.5,
+      "width": 22.5,
+      "front": {
+        "kind": "doors",
+        "doorCount": 2
+      },
+      "shelves": 3,
+      "notes": "DRAFT"
+    },
+    {
+      "id": "WC9",
+      "label": "Right of microwave",
+      "type": "wall",
+      "wall": "W2",
+      "position": 93,
+      "width": 22.5,
+      "front": {
+        "kind": "doors",
+        "doorCount": 2
+      },
+      "shelves": 3,
+      "notes": "DRAFT"
+    },
+    {
+      "id": "WC10",
+      "label": "Right of microwave",
+      "type": "wall",
+      "wall": "W2",
+      "position": 115.5,
+      "width": 22.5,
+      "front": {
+        "kind": "doors",
+        "doorCount": 2
+      },
+      "shelves": 3,
+      "notes": "DRAFT"
+    },
+    {
+      "id": "WC11",
+      "label": "Left of fridge",
+      "type": "wall",
+      "wall": "W3",
+      "position": 12,
+      "width": 28.25,
+      "front": {
+        "kind": "doors",
+        "doorCount": 2
+      },
+      "shelves": 3,
+      "notes": "DRAFT"
+    },
+    {
+      "id": "WC12",
+      "label": "End of fridge wall",
+      "type": "wall",
+      "wall": "W3",
+      "position": 79,
+      "width": 25.75,
+      "front": {
+        "kind": "doors",
+        "doorCount": 2
+      },
+      "shelves": 3,
+      "notes": "DRAFT \u2014 open end, needs a finished side",
+      "exposedEnds": true
+    },
+    {
+      "id": "SUS-1",
+      "label": "Corner susan, stove/fridge",
+      "type": "corner",
+      "wall": "W3",
+      "position": 0,
+      "width": 39,
+      "corner": {
+        "wall": "W2",
+        "position": 0
+      },
+      "front": {
+        "kind": "diagonal",
+        "doorCount": 1
+      },
+      "susan": "lazy-susan-32",
+      "shelves": 0,
+      "notes": "Replaces the dead corner and the 15\" cabinet that was beside the fridge"
+    },
+    {
+      "id": "SUS-2",
+      "label": "Corner susan, stove/sink",
+      "type": "corner",
+      "wall": "W1",
+      "position": 0,
+      "width": 39,
+      "corner": {
+        "wall": "W2",
+        "position": 111
+      },
+      "front": {
+        "kind": "diagonal",
+        "doorCount": 1
+      },
+      "susan": "lazy-susan-32",
+      "shelves": 0,
+      "notes": "Replaces the dead corner and the 15\" cabinet that was beside the dishwasher"
+    }
+  ],
+  "counterRuns": [
+    {
+      "id": "CT-1",
+      "wall": "W1",
+      "start": 0,
+      "length": 167,
+      "depth": 25,
+      "finishedEnds": 1,
+      "cutouts": [
+        {
+          "kind": "sink",
+          "label": "Sink",
+          "width": 30,
+          "depth": 19,
+          "position": 66.125
+        }
+      ],
+      "notes": "Corner susan to the open end; one seam"
+    },
+    {
+      "id": "CT-2",
+      "wall": "W2",
+      "start": 0,
+      "length": 57,
+      "depth": 25,
+      "finishedEnds": 0,
+      "cutouts": [],
+      "notes": "Corner susan to the range"
+    },
+    {
+      "id": "CT-3",
+      "wall": "W2",
+      "start": 93,
+      "length": 57,
+      "depth": 25,
+      "finishedEnds": 0,
+      "cutouts": [],
+      "notes": "Range to the corner susan"
+    },
+    {
+      "id": "CT-4",
+      "wall": "W3",
+      "start": 0,
+      "length": 40.25,
+      "depth": 25,
+      "finishedEnds": 0,
+      "cutouts": [],
+      "notes": "Corner susan to the fridge"
+    },
+    {
+      "id": "CT-5",
+      "wall": "W3",
+      "start": 79,
+      "length": 25.75,
+      "depth": 25,
+      "finishedEnds": 1,
+      "cutouts": [],
+      "notes": "Fridge to the open end"
+    }
+  ],
+  "backsplashAreas": [
+    {
+      "id": "BS-1",
+      "wall": "W1",
+      "start": 0,
+      "end": 167,
+      "bottom": 36,
+      "top": 54,
+      "trimLf": 5.604166666666667,
+      "deductions": [
+        {
+          "label": "Window + sill",
+          "width": 37.25,
+          "height": 7.5
+        }
+      ],
+      "notes": "Trim: 12\" dead-corner top + 37 1/4\" under the window + 18\" vertical at the open end"
+    },
+    {
+      "id": "BS-2",
+      "wall": "W2",
+      "start": 0,
+      "end": 57,
+      "bottom": 36,
+      "top": 54,
+      "trimLf": 1,
+      "deductions": [],
+      "notes": "Trim: 12\" of top edge over the dead corner"
+    },
+    {
+      "id": "BS-3",
+      "wall": "W2",
+      "start": 57,
+      "end": 93,
+      "bottom": 36,
+      "top": 66,
+      "trimLf": 2,
+      "deductions": [],
+      "notes": "Full height behind the range to the hood at 66\""
+    },
+    {
+      "id": "BS-4",
+      "wall": "W2",
+      "start": 93,
+      "end": 150,
+      "bottom": 36,
+      "top": 54,
+      "trimLf": 1,
+      "deductions": [],
+      "notes": "Trim: 12\" of top edge over the dead corner"
+    },
+    {
+      "id": "BS-5",
+      "wall": "W3",
+      "start": 0,
+      "end": 40.25,
+      "bottom": 36,
+      "top": 54,
+      "trimLf": 1,
+      "deductions": [],
+      "notes": "Trim: 12\" of top edge over the dead corner"
+    },
+    {
+      "id": "BS-6",
+      "wall": "W3",
+      "start": 79,
+      "end": 104.75,
+      "bottom": 36,
+      "top": 54,
+      "trimLf": 1.5,
+      "deductions": [],
+      "notes": "Trim: 18\" vertical at the open end"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "door-construction",
+      "question": "How are the shaker doors and drawer fronts built?",
+      "options": [
+        "hw-frame-ply-panel",
+        "all-solid-hardwood",
+        "all-plywood"
+      ],
+      "chosen": null,
+      "rationale": "Still comparing. Leaning hardwood frame with a ply panel for stability under paint.",
+      "decidedOn": null
+    },
+    {
+      "id": "hardwood-species",
+      "question": "Which hardwood for the door frames?",
+      "options": [
+        "hard maple",
+        "poplar (paint only)",
+        "white oak",
+        "cherry"
+      ],
+      "chosen": "hard maple",
+      "rationale": "Hard maple. Chosen 2026-01-15 to match the butcher block under a possible clear finish; that reason died when the project was confirmed painted on 2026-12-23, so it was re-decided the same day on its own merits. Poplar \u2014 the paint-only option on this list, and roughly half the price over 84 bf \u2014 was considered and declined: these are door and drawer faces handled every day, and poplar dents where maple does not. Paying for hardness, not for colour.",
+      "decidedOn": "2026-12-23"
+    },
+    {
+      "id": "pull-style",
+      "question": "Pulls or knobs, and which finish?",
+      "options": [
+        "bar pulls",
+        "cup pulls + knobs",
+        "knobs only"
+      ],
+      "chosen": null,
+      "rationale": "",
+      "decidedOn": null
+    },
+    {
+      "id": "interior-finish",
+      "question": "Cabinet interiors: prefinished ply, site-finished, or left raw?",
+      "options": [
+        "prefinished maple ply",
+        "site-finished",
+        "left raw"
+      ],
+      "chosen": "left raw",
+      "rationale": "No prefinished ply on this job, and the interiors are not being finished. The 3/4\" is B-2, so point the B face INWARD on every box side \u2014 that unfinished inside face is the surface you see with a door open. Decided at assembly, not at finishing: you cannot sensibly finish the inside of a glued-up box.",
+      "decidedOn": "2026-12-23"
+    },
+    {
+      "id": "sink-mount",
+      "question": "Sink mounting in butcher block?",
+      "options": [
+        "undermount (seal carefully)",
+        "drop-in (safer on wood)",
+        "farmhouse"
+      ],
+      "chosen": "drop-in (safer on wood)",
+      "rationale": "Water at an undermount seam is the most common way an oiled wood top fails.",
+      "decidedOn": "2026-01-20"
+    },
+    {
+      "id": "tile-choice",
+      "question": "Which backsplash tile?",
+      "options": [
+        "subway",
+        "zellige",
+        "handmade square",
+        "slab/stone"
+      ],
+      "chosen": null,
+      "rationale": "Zellige is the favourite but may not fit the cap.",
+      "decidedOn": null
+    },
+    {
+      "id": "finish",
+      "question": "Painted or stained?",
+      "options": [
+        "painted",
+        "stained / clear"
+      ],
+      "chosen": "painted",
+      "rationale": "Confirmed 2026-12-23. Settles the B-2 face grade (invisible under paint), and reopens both birch for the hidden sheet goods and poplar for the door frames.",
+      "decidedOn": "2026-12-23"
+    },
+    {
+      "id": "sheet-species",
+      "question": "One species for all the plywood, or birch where it is hidden?",
+      "options": [
+        "maple throughout",
+        "birch for backs, drawer bottoms and panels"
+      ],
+      "chosen": "maple throughout",
+      "rationale": "Originally decided 2026-12-11 when a clear finish was still possible. Reaffirmed 2026-12-23 AFTER the project was confirmed painted, which was the condition that had made birch defensible, and with about $910 of A-1 1/2\" maple sitting in backs nobody will ever see. Declined anyway. Maple throughout is a standing preference, not a cost default \u2014 do not re-offer birch.",
+      "decidedOn": "2026-12-23"
+    },
+    {
+      "id": "susan-joinery",
+      "question": "Do SUS-1 and SUS-2 follow the no-fasteners-but-brads rule?",
+      "options": [
+        "house them like every other box",
+        "leave them butted and screwed, as an exception"
+      ],
+      "chosen": "leave them butted and screwed, as an exception",
+      "rationale": "Accepted 2026-12-23. The two diagonal corners carry 44 screws through side faces and keep applied backs, which is the only place the carcass breaks the brads-only rule. Left alone on purpose: both are PLACEHOLDERS until the corner design is finalised, so housing them now would be joinery cut for a cabinet that may not exist. Revisit when the corners are settled, not before.",
+      "decidedOn": "2026-12-23"
+    }
+  ],
+  "backsplashQuotes": [],
+  "layout": {
+    "shape": "U",
+    "backWall": "W2",
+    "arms": [
+      "W3",
+      "W1"
+    ],
+    "cooks": 1,
+    "corners": [
+      {
+        "id": "W1-W2",
+        "walls": [
+          "W1",
+          "W2"
+        ],
+        "strategy": "lazy-susan",
+        "confirmed": true,
+        "note": "39\" diagonal corner base, 32\" susan. Legs: W1 0-39, W2 111-150."
+      },
+      {
+        "id": "W2-W3",
+        "walls": [
+          "W2",
+          "W3"
+        ],
+        "strategy": "lazy-susan",
+        "confirmed": true,
+        "note": "39\" diagonal corner base, 32\" susan. Legs: W3 0-39, W2 0-39."
+      }
+    ]
+  },
+  "updatedAt": "2026-12-11"
+}
