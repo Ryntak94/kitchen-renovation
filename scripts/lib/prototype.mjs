@@ -35,12 +35,15 @@ const money = (v) => Math.round(v * 100) / 100;
  * Built drawer-box widths, read back off the cut list rather than re-derived.
  * A box's front and back run between its sides, so the box is that part plus
  * two side thicknesses — which is the same arithmetic drawerBoxParts did on
- * the way in, run backwards against what actually got cut.
+ * the way in, run backwards against what actually got cut. The locking rabbet
+ * puts a tongue on each end of that part, so the two tongues come back off
+ * first: miss them and every box reads one joint's worth too wide.
  */
 function builtDrawerBoxWidths(spec, std) {
+  const jd = std.drawerJointDepth ?? std.dadoDepth ?? 0.25;
   return (spec.parts || [])
     .filter((p) => p.group === 'drawer' && /front\/back$/i.test(p.part))
-    .map((p) => p.length + 2 * std.drawerBoxThickness)
+    .map((p) => p.length - 2 * jd + 2 * std.drawerBoxThickness)
     .filter(Number.isFinite);
 }
 const SHEET_SQFT = (std) => (std.sheetLength * std.sheetWidth) / 144;
@@ -192,7 +195,28 @@ function buildChecks(cab, spec, top, std, spares = []) {
     add({ group: 'Fronts', item: `${f.label}: finished width${f.count > 1 ? ' (each of the pair)' : ''}`, target: f.width,
           why: 'Finished size. Nothing gets added to it.' });
     add({ group: 'Fronts', item: `${f.label}: finished height`, target: f.height });
-    if (f.geometry) {
+    if (f.build === 'slab') {
+      // A flat front has no frame to check, and four things a frame never has
+      // to answer for: it is one board, so it can cup; it is the full
+      // thickness of the door beside it, so a step shows in raking light; and
+      // its edges are the show edges, with nothing applied over them.
+      const slabSolid = (std.flatPanelStock ?? 'hardwood') === 'hardwood';
+      add({ group: 'Fronts', item: `${f.label}: thickness, against the door beside it`, target: std.doorThickness, tol: 1 / 32,
+            why: `A flat front and a five-piece door hang in the same plane on the same box. ${fmtIn(std.doorThickness)}" is what the doors come out at, so a front milled to 11/16" is a step you will see every time the light rakes across the face — and there is no frame edge here to hide it at.` });
+      add({ group: 'Fronts', item: `${f.label}: face flat across its height, no cup`, targetText: 'straightedge touches end to end',
+            tol: null,
+            why: slabSolid
+              ? `The one thing a single board can do that a frame cannot. Check it the day you mill it and again before it goes on the box — ${fmtIn(f.height)}" of solid maple that cups after milling takes the whole face with it, where a five-piece front would have pinned the panel in a groove and stayed flat. If it has moved, it has not finished moving; sticker it and wait.`
+              : `Ply will not cup, so this is a check on your own milling and clamping rather than on the material.` });
+      add({ group: 'Fronts', item: `${f.label}: edges`,
+            targetText: slabSolid ? 'solid, eased, no banding' : 'banded all four edges', tol: null,
+            why: slabSolid
+              ? `All four edges are solid maple and all four are show edges — no banding anywhere on this front, which is the whole reason it is not plywood. Ease the arris so paint does not sit thin on a sharp corner and chip off the edge you pull.`
+              : `All four edges are exposed ply and all four get banded. This is the detail the solid version exists to avoid; fill and sand the seams before primer.` });
+      add({ group: 'Fronts', item: `${f.label}: face finish, under a low light`, targetText: 'no mill marks, no scratches',
+            tol: null,
+            why: `${fmtIn(f.width)}" of unbroken surface under gloss paint. A five-piece front breaks its face into narrow members and a recessed panel and a mill mark dies at the next shoulder; this one has no shoulders. Sand it finer than the door frames and check it with a light held low across the face before it goes to the spray room.` });
+    } else if (f.geometry) {
       add({ group: 'Fronts', item: `${f.label}: rails and stiles, finished width`, target: f.geometry.stileW, tol: 1 / 64,
             why: `All four members of this front, ripped to one width. ${fmtIn(f.geometry.stileW)}" is what makes this front the ${f.geometry.stileW === std.doorStileWidth ? 'door' : 'drawer-front'} recipe. Rip every strip for it at one fence setting — a stile 1/32" off is a reveal that will not come even.` });
       add({ group: 'Fronts', item: `${f.label}: visible panel, inside the frame`,
@@ -316,6 +340,19 @@ function buildChecks(cab, spec, top, std, spares = []) {
           why: 'Equal to the nominal slide length exactly — not approximately. The locking devices at the back will not engage if this is short, and the front will not sit flush if it is long.' });
     add({ group: 'Drawer', item: `${d} box: height`, target: f.drawerBox.height,
           why: `Front height ${fmtIn(f.height)}" less ${fmtIn(std.drawerBoxHeightDeduction)}".` });
+    // The locking rabbet. Three numbers, and the prototype is where the first
+    // two get calibrated off the real sheet rather than off 1/2".
+    const jt = std.drawerJointTongue ?? std.drawerBoxThickness / 2;
+    const jd = std.drawerJointDepth ?? std.dadoDepth ?? 0.25;
+    const lipW = std.drawerBoxThickness - jt;
+    add({ group: 'Drawer', item: `${d} corners: tongue thickness`, target: jt, tol: 1 / 64,
+          why: `Locking rabbet, all four corners. The dado is cut at ${fmtIn(jt)}" by the cutter and the tongue is rabbeted DOWN until it drops in, so this is the number the cutter sets and the rabbet chases — the same way the cabinet bottoms are fitted. Test it in an offcut of the real ${fmtIn(std.drawerBoxThickness)}" sheet before you touch a box part.` });
+    add({ group: 'Drawer', item: `${d} corners: lip over the rabbet`, target: lipW, tol: 1 / 32,
+          why: `What is left of the side outboard of the dado, and the part that does the locking — pull the front and the tongue bears on this. Set the dado's far shoulder one CALIPERED sheet thickness back from the side's end, not ${fmtIn(std.drawerBoxThickness)}": a 15/32" sheet with the fence set at ${fmtIn(std.drawerBoxThickness)}" leaves the front standing 1/32" proud of the side.` });
+    add({ group: 'Drawer', item: `${d} corners: front face flush with the sides' ends`, targetText: 'one plane, no step',
+          tol: null, why: `The lip covers the front's rabbet and finishes level with the front's outer face. A step here is the fence setting above, and it is the face the drawer front lands on — a proud side holds the drawer front off the box over its whole width.` });
+    add({ group: 'Drawer', item: `${d} corners: rabbet is on the OUTER face`, targetText: 'tongue at the inner face',
+          tol: null, why: `Rabbet the front's inner face by mistake and the tongue ends up outboard: the box assembles with the lip pointing into the drawer, the joint no longer resists a pull on the front, and the ${fmtIn(jd)}" of tongue is in the wrong plane to fix. Mark the show face of all four parts before the rabbet setup goes on the saw.` });
     const bt = std.drawerBottomThickness;
     const tongue = Math.min(std.drawerBottomTongue ?? bt, bt);
     add({ group: 'Drawer', item: `${d} bottom: panel thickness`, target: bt, tol: 1 / 32,
@@ -385,6 +422,12 @@ function buildSteps(cab, spec, samples, top, std, primaryOption, lumber = {}, bo
     geometry: { ...sp.geometry }, variants: sp.variants || [],
   }));
   const stepFronts = [...spec.fronts, ...looseFronts];
+  // A flat front shares none of the frame steps — no rip width, no cope, no
+  // groove, no panel, no glue-up. Split them out once here rather than
+  // guarding every step below, and give them their own.
+  const framedFronts = stepFronts.filter((f) => f.build !== 'slab');
+  const slabStepFronts = stepFronts.filter((f) => f.build === 'slab');
+  const slabStock = std.flatPanelStock ?? 'hardwood';
   // The partition went on 2026-12-23 with the move to one full-width drawer.
   // Read it off the parts rather than off the front spec, so a step about a
   // panel only exists when the panel does.
@@ -442,6 +485,7 @@ function buildSteps(cab, spec, samples, top, std, primaryOption, lumber = {}, bo
     steps.push(`Fit ${2 * (drawerRows - 1) * (across?.bays || 1)} slide cleats — the bottom row rides on the box bottom, every row above it rides on a pair you set yourself. Level, flush with the front edge, and the same height on both sides`);
   }
   steps.push(`Build ${drawerFronts.length === 1 ? 'the drawer box' : `both ${drawerFronts.length === 2 ? '' : drawerFronts.length + ' '}drawer boxes`} to the undermount formula${across ? ` — off the BAY width, not the cabinet interior; the ${fmtIn(std.caseThickness)}" partition comes out before the ${std.slideClearanceMm} mm does` : ''} — and dry-fit ${drawerFronts.length === 1 ? 'it' : 'them'} before any front goes on`);
+  steps.push(`Cut the locking rabbets on OFFCUTS of the real ${fmtIn(std.drawerBoxThickness)}" sheet first, both halves of the joint, and assemble a dry corner. Two settings come out of that and then do not move for any box after it: the dado at ${fmtIn(std.drawerJointTongue ?? std.drawerBoxThickness / 2)}" wide with its far shoulder one calipered sheet thickness back from the end, and the rabbet taken down until the tongue drops in. Check the corner for square and for the front finishing flush with the side's end before any box part goes on the saw`);
 
   // The fronts. One cope-and-stick setup covers every front on the piece. Two
   // things change across them, and deliberately only one per pair: between the
@@ -488,12 +532,14 @@ function buildSteps(cab, spec, samples, top, std, primaryOption, lumber = {}, bo
       // particular way.
       steps.push(`Sight the board and check it for twist before you cut anything: lay it on something flat and press each corner in turn. If it rocks on opposite corners it is twisted, and twist is the one defect that does NOT shrink when you cut the board up — a twisted stile rocks on the router table, the slot wanders in depth, and the frame will not clamp flat. S4S off the rack means you pick the board, so pick it`);
       if (canSegment) {
-        steps.push(`Crosscut the ${Math.round(plan.lengthIn / 12)}-ft ${plan.nominal} into ${segs} lengths of about ${fmtIn(segLen)}" BEFORE you rip anything. Each one still carries the longest part on the board — the ${fmtIn(longestPart)}" ${(plan.margin.find((m) => m.longestLen === longestPart)?.longestPart || 'longest part').toLowerCase()} — with room to spare, and ripping a ${fmtIn(segLen)}" board is a different job from ripping a ${Math.round(plan.lengthIn / 12)}-ft one on your own`);
+        steps.push(`Crosscut ${plan.boards === 1 ? 'the' : `each of the ${plan.boards}`} ${Math.round(plan.lengthIn / 12)}-ft ${plan.nominal}${plan.boards === 1 ? '' : 's'} into ${segs} lengths of about ${fmtIn(segLen)}" BEFORE you rip anything. Each one still carries the longest part on the board — the ${fmtIn(longestPart)}" ${(plan.margin.find((m) => m.longestLen === longestPart)?.longestPart || 'longest part').toLowerCase()} — with room to spare, and ripping a ${fmtIn(segLen)}" board is a different job from ripping a ${Math.round(plan.lengthIn / 12)}-ft one on your own`);
         steps.push(`That order is deliberate: bow and crook go as the square of the length, so a board cut to ${fmtIn(segLen)}" carries about ${Math.round((segLen / plan.lengthIn) ** 2 * 100)}% of the bow the full board had. You have no jointer, so taking it out with the crosscut saw is the only way it comes out`);
       }
 
       steps.push(plan
-        ? `Rip the frame strips off ${canSegment ? `each length` : plan.boards === 1 ? 'the' : `each of the ${plan.boards}`} ${canSegment ? '' : `${Math.round(plan.lengthIn / 12)}-ft ${plan.nominal} `}— ${plan.rips.map((r) => r.label).join(', and ')} per board width, ${list} of strip in total. ${allow
+        ? `Rip the frame strips off ${canSegment ? `each length` : plan.boards === 1 ? 'the' : `each of the ${plan.boards}`} ${canSegment ? '' : `${Math.round(plan.lengthIn / 12)}-ft ${plan.nominal} `}— ${plan.rips.length === 1
+            ? `${plan.rips[0].label} per board`
+            : plan.rips.map((r) => `${r.boards === 1 ? 'one board' : `${r.boards} boards`} ${r.label}`).join(', and ')}, ${list} of strip in total. ${allow
             ? `Every one of those widths is a ROUGH width: it carries ${fmtIn(allow, 32)}" of allowance on each edge and comes back to the finished width in a second pass. Which means the board's own surfaced edge gets ripped away and CANNOT be kept outboard on a stile — under an allowance both long edges of every strip are saw-cut, and the stile's show edge is one you made`
             : `Keep the board's own surfaced edge on one side of each rip and put that edge OUTBOARD on the stiles, where it shows`}`
         : `Rip the frame strips off the S4S board — ${list}`);
@@ -523,23 +569,35 @@ function buildSteps(cab, spec, samples, top, std, primaryOption, lumber = {}, bo
       }
       steps.push(`No jointing and no planing — it arrives flat, straight and at ${fmtIn(std.doorThickness)}". Caliper it anyway before the first cut: the cope-and-stick pair is shimmed for one stock thickness, and a board that came in at 11/16" ruins every shoulder on the piece`);
     }
-    const frontCount = stepFronts.reduce((a, f) => a + f.count, 0);
-    steps.push(`Set the cope-and-stick pair ONCE and leave it: a ${fmtIn(g.slot)}" slot centred in the ${fmtIn(std.doorThickness)}" stock, ${fmtIn(g.depth)}" deep. That one setting cuts all ${frontCount} fronts on the piece — the frames differ in width, and width is set at the rip fence, not at the router`);
+    // The flat fronts first: they are the one front with no machining at all,
+    // and doing them before the router table goes on the bench keeps the two
+    // jobs from getting mixed up.
+    for (const f of slabStepFronts) {
+      steps.push(`Make the ${f.label.toLowerCase()} — ${fmtIn(f.width)}" × ${fmtIn(f.height)}" flat panel, ${slabStock === 'hardwood' ? 'one board of solid maple' : `one piece of ${fmtIn(std.doorThickness)}" ply`}. ${slabStock === 'hardwood'
+        ? `No frame, no groove, no panel and no glue-up: rip to ${fmtIn(f.height + 2 * (std.cutAllowance ?? 0))}" rough, crosscut to ${fmtIn(f.width + 2 * (std.cutAllowance ?? 0))}" rough, then mill to the finished face size — the reveals are cut into this part and there is no frame to take them out of later. Ease the arris on all four edges`
+        : `Cut it to the finished size and band all four edges`}. It never goes near the router table`);
+      steps.push(`Sand the ${f.label.toLowerCase()} finer than the door frames and check it under a light held low across the face before it leaves the bench. A five-piece front breaks its face into narrow members and a recessed panel, so a mill mark dies at the next shoulder; this one is ${fmtIn(f.width)}" of unbroken surface under gloss paint and raking light finds everything on it`);
+    }
+    const frontCount = framedFronts.reduce((a, f) => a + f.count, 0);
+    steps.push(`Set the cope-and-stick pair ONCE and leave it: a ${fmtIn(g.slot)}" slot centred in the ${fmtIn(std.doorThickness)}" stock, ${fmtIn(g.depth)}" deep. That one setting cuts ${frontCount === 1 ? 'the one framed front' : frontCount === 2 ? 'both framed fronts' : `all ${frontCount} framed fronts`} on the piece — the frames differ in width, and width is set at the rip fence, not at the router`);
     // Rail width is the drawer comparison, so the rip widths get called out by
     // name: it is the only place the two drawer fronts part company.
-    const widths = [...new Set(stepFronts.map((f) => f.geometry?.stileW).filter(Number.isFinite))].sort((a, b) => b - a);
+    const widths = [...new Set(framedFronts.map((f) => f.geometry?.stileW).filter(Number.isFinite))].sort((a, b) => b - a);
     if (widths.length > 1) {
       steps.push(`Rip the frame members to ${widths.map((w) => `${fmtIn(w)}"`).join(' and ')} — ${widths.map((w) => {
-        const fs = stepFronts.filter((f) => f.geometry?.stileW === w);
+        const fs = framedFronts.filter((f) => f.geometry?.stileW === w);
         const n = fs.reduce((a, f) => a + f.count, 0);
         return `${fmtIn(w)}" for ${fs.map((f) => f.label.toLowerCase()).join(' and ')}${n > 1 ? ` (${n} fronts)` : ''}`;
       }).join(', ')}. Two fence settings, one cutter setting. Cut every part at a width before you move the fence, and do not move it back`);
     }
-    const drawerFrontsAll = stepFronts.filter((f) => f.kind === 'drawer');
+    const drawerFrontsAll = framedFronts.filter((f) => f.kind === 'drawer');
     const drawerW = [...new Set(drawerFrontsAll.map((f) => f.width))];
-    steps.push(`Cope-and-stick ${drawerFrontsAll.length === 1
-      ? `the ${fmtIn(drawerFrontsAll[0].width)}" drawer front`
-      : `${drawerFrontsAll.length === 2 ? 'both' : `all ${drawerFrontsAll.length}`} ${drawerW.length === 1 ? `${fmtIn(drawerW[0])}" ` : ''}drawer fronts`} and both ${fmtIn(doorWidth || 0)}" door frames — 4 stiles and 4 rails for the doors, all identical${looseFronts.length ? `. ${looseFronts.length === 1 ? 'One of those drawer fronts is the loose one, and it is machined now with the rest — it is only at the end that it does not get hung' : 'The loose ones are machined now with the rest'}` : ''}`);
+    const doorFrames = framedFronts.filter((f) => f.kind === 'door').reduce((a, f) => a + f.count, 0);
+    steps.push(`Cope-and-stick ${drawerFrontsAll.length
+      ? `${drawerFrontsAll.length === 1
+          ? `the ${fmtIn(drawerFrontsAll[0].width)}" drawer front`
+          : `${drawerFrontsAll.length === 2 ? 'both' : `all ${drawerFrontsAll.length}`} ${drawerW.length === 1 ? `${fmtIn(drawerW[0])}" ` : ''}drawer fronts`} and `
+      : ''}${doorFrames === 2 ? 'both' : `all ${doorFrames}`} ${fmtIn(doorWidth || 0)}" door frames — ${2 * doorFrames} stiles and ${2 * doorFrames} rails for the doors, all identical${looseFronts.length ? `. ${looseFronts.length === 1 ? 'One of those drawer fronts is the loose one, and it is machined now with the rest — it is only at the end that it does not get hung' : 'The loose ones are machined now with the rest'}` : ''}`);
     // Panels are machined per panel, not per door: the drawer fronts carry a
     // variant too, and theirs is the one where the flat back is structural.
     // Named by their own front, because two drawer-front panels of the same
@@ -547,7 +605,7 @@ function buildSteps(cab, spec, samples, top, std, primaryOption, lumber = {}, bo
     const named = (v) => v.front.kind === 'drawer'
       ? `${fmtIn(v.thickness)}" panel for the ${fmtIn(v.front.geometry.stileW)}" ${v.front.label.toLowerCase()}`
       : `${fmtIn(v.thickness)}" ${v.side} door panel`;
-    const all = stepFronts.flatMap((f) => (f.variants || []).map((v, i) => ({
+    const all = framedFronts.flatMap((f) => (f.variants || []).map((v, i) => ({
       ...v, front: f, side: f.count === 2 ? (i === 0 ? 'left' : 'right') : '',
     })));
     const cut = all.filter((v) => v.rabbetDepth > 0);
@@ -571,9 +629,11 @@ function buildSteps(cab, spec, samples, top, std, primaryOption, lumber = {}, bo
     for (const v of plain) {
       steps.push(`The ${named(v)} needs no rabbet — it is its own tongue and drops straight into the groove. This is the one front on the piece that keeps the conventional hollow back, and it is there to be compared against`);
     }
-    steps.push(`Glue up all ${stepFronts.reduce((a, f) => a + f.count, 0)} fronts. Glue the frame joints only, never a panel into its groove — a ply panel does not have to float, but a glued one gives you no second chance to flatten a door`);
+    steps.push(`Glue up ${frontCount === 1 ? 'the framed front' : frontCount === 2 ? 'both framed fronts' : `all ${frontCount} framed fronts`}. Glue the frame joints only, never a panel into its groove — a ply panel does not have to float, but a glued one gives you no second chance to flatten a door${slabStepFronts.length ? `. The ${slabStepFronts.length === 1 ? 'flat front has' : 'flat fronts have'} nothing to glue` : ''}`);
     steps.push(`Turn both doors over. One back is flush, one is a ${fmtIn(variants.find((v) => !v.flushBack)?.backRecess || 0.25)}" tray, and the two faces are identical — that is the comparison, and it is the only difference there is`);
-    steps.push(`Hold ${drawerFronts.length > 1 ? 'each drawer box' : 'the drawer box'} against the back of its own front before drilling anything, and look for light behind it. Flush, it bears across the whole box front; that is the reason the drawer fronts are not part of the panel comparison`);
+    steps.push(`Hold ${drawerFronts.length > 1 ? 'each drawer box' : 'the drawer box'} against the back of its own front before drilling anything, and look for light behind it. ${drawerFronts.every((f) => f.build === 'slab')
+      ? `A flat front is solid ${fmtIn(std.doorThickness)}" across its whole back, so it bears everywhere and the screws can land anywhere — the rail-band rule is for the kitchen's five-piece drawer fronts, not for this one`
+      : 'Flush, it bears across the whole box front; that is the reason the drawer fronts are not part of the panel comparison'}`);
     const fitted = drawerFronts[0];
     if (fitted && spares.length) {
       steps.push(`Hang the fitted drawer front, then hold each spare up against it, edge to edge and at the same height. ${spares.map((sp) => `${fmtIn(sp.geometry.openH)}" of panel on ${fmtIn(sp.frameWidth)}" members`).join(', ')}, against ${fmtIn(fitted.geometry.openH)}" on ${fmtIn(fitted.geometry.stileW)}". Edge to edge is the whole point — do not judge one, then the other. Pick the one you want on the kitchen's drawer fronts and write it down; it is a look, not a measurement`);
@@ -651,6 +711,15 @@ export function planPrototype(kitchen, std = STANDARDS, materials = MATERIALS, o
   const flatBackDoors = flushBacked.length > 0;
   const kitchenDoors = opts.kitchenDoorCount ?? 0;
   const kitchenFronts = opts.kitchenFrontCount ?? 0;
+  // The flat/shaker split, which is what decides what this piece covers.
+  const kitchenSlabs = opts.kitchenSlabCount ?? 0;
+  const kitchenShakerDrawers = opts.kitchenShakerDrawerCount ?? 0;
+  const slabFronts = fronts.filter((f) => f.build === 'slab');
+  const slabStock = std.flatPanelStock ?? 'hardwood';
+  // The band a drawer front's fixings land in: the box front is centred and
+  // drawerBoxHeightDeduction short overall, so half of that is lost off each
+  // rail and what is left of the rail is the target.
+  const railBand = (std.drawerFrontRailWidth ?? 1.75) - (std.drawerBoxHeightDeduction ?? 2) / 2;
   const kitchenDrawers = opts.kitchenDrawerCount ?? Math.max(kitchenFronts - kitchenDoors, 0);
   // The drawer-front comparison: two fronts the same in every way but the
   // width of their frame members. Resolved once, used in both lists below.
@@ -965,7 +1034,12 @@ export function planPrototype(kitchen, std = STANDARDS, materials = MATERIALS, o
     // caliper, test cuts in an offcut, stop block. The kitchen inherits it.
     (fasteners.housings ? h.dadoSetup + fasteners.housings * h.dadoPerJoint : 0) +
     trimHours +
-    spec.drawerCount * h.drawerBoxEach +
+    // Same split the kitchen uses: the box, plus the locking rabbet at its
+    // four corners. The piece carries the joint's setup for the same reason it
+    // carries the dado's — this is where both settings get dialled in.
+    (spec.drawerCount
+      ? spec.drawerCount * h.drawerBoxEach + h.drawerJointSetup + spec.drawerCount * h.drawerJointPerBox
+      : 0) +
     frontCount * (h.doorHours[primaryKey] ?? 1.3) +
     rabbetedPanelCount * (h.rabbetedPanelExtraHours ?? 0) +
     spec.edgeBandLf * h.edgeBandPerLf +
@@ -987,10 +1061,14 @@ export function planPrototype(kitchen, std = STANDARDS, materials = MATERIALS, o
     proves: [
       'the base carcass: sides, bottom, two top stretchers, a back housed in rabbeted side edges, banded ends',
       `the undermount formula — box width off the ${std.slideClearanceMm} mm deduction and depth cut dead on the ${fmtIn(std.slideLength)}" slide${spec.drawerCount ? `, on a ${fmtIn(drawerBoxWidth)}" box: wide enough to tell you what a wide drawer actually feels like running, which a box sitting in a bay could not` : ''}`,
+      `the locking rabbet at all four drawer-box corners — the dado width and the rabbet depth calibrated together in offcuts, which is two settings every box built after it inherits`,
       'a pair of doors and the centre reveal between them, which is where a DIY kitchen usually gives itself away',
       flatBackDoors
-        ? 'both five-piece recipes in a maple frame — door stiles and rails, and the narrower drawer-front ones'
-        : `both five-piece recipes in ${DOOR_OPTIONS[primaryKey].label.toLowerCase()} — door stiles and rails, and the narrower drawer-front ones`,
+        ? 'the five-piece door recipe in a maple frame — stiles, rails, cope, stick and groove'
+        : `the five-piece door recipe in ${DOOR_OPTIONS[primaryKey].label.toLowerCase()} — stiles, rails, cope, stick and groove`,
+      ...(slabFronts.length
+        ? [`the flat front, which is the new recipe and the simplest one on the job: ${slabFronts.map((f) => `${fmtIn(f.width)}" × ${fmtIn(f.height)}"`).join(', ')}, ${slabStock === 'hardwood' ? 'one board of hard maple with no glue-up and no banding — rip to height, crosscut to length, mill the face' : '3/4" ply with all four edges banded'}. It is what the kitchen's ${kitchenSlabs} top drawers get, and the only thing hard about it is that an unbroken face shows every ripple you leave in it`]
+        : []),
       `the cope-and-stick setup and whether the router table holds the shoulder tight enough to be worth ${kitchenFronts} more fronts — one cutter setting cuts every front on the piece`,
       ...(drawerFrameWidths.length === 2
         ? [`the drawer-front proportion, with both recipes edge to edge: ${fmtIn(wideDrawer.stileW)}" rails showing ${fmtIn(wideDrawer.openH)}" of panel against ${fmtIn(narrowDrawer.stileW)}" rails showing ${fmtIn(narrowDrawer.openH)}", on two ${fmtIn(wideDrawer.width)}" × ${fmtIn(wideDrawer.height)}" fronts identical in every other way. One is fitted to the drawer and one is loose — you hold it up beside the other, which is all that comparison ever needed. Rail width is a rip width, so it costs one more trip to the rip fence and no extra setup`]
@@ -1029,6 +1107,9 @@ export function planPrototype(kitchen, std = STANDARDS, materials = MATERIALS, o
     // Said out loud because these are the things this piece looks like it
     // covers and does not.
     doesNotProve: [
+      ...(kitchenShakerDrawers
+        ? [`the ${kitchenShakerDrawers} five-piece drawer fronts on the kitchen's deeper drawers. This piece's own drawer front is a flat panel, so nothing on it is built to the ${fmtIn(std.drawerFrontStileWidth)}" drawer-front recipe — and the fixing that goes with it, screws into the ${fmtIn(railBand)}" band at the top and bottom rails and never the panel field, gets done for the first time on a real cabinet. Accepted on 2026-12-28 when the top drawers went flat: the loose second front existed to compare rail widths, and a slab has no rails. Build one loose five-piece front alongside if you want that back — one more trip to the rip fence, and the strip for it is the only hard maple the drawer fronts still want.`]
+        : []),
       ...(surfacedStock.length
         ? [`the milling step. Buying the frames surfaced takes jointing and planing out of this build entirely, so the ${kitchenFronts} kitchen fronts' worth of rough stock will be your first time doing it — unless the kitchen buys surfaced too.`]
         : []),

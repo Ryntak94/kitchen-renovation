@@ -122,13 +122,15 @@ export function buildSequence(ctx, std = STANDARDS) {
       depends: ['carcasses'],
       owner: 'you',
       tasks: [
-        'Cut drawer parts — depth must equal the nominal slide length exactly',
+        'Cut drawer parts — depth must equal the nominal slide length exactly, and mark the show face of all four parts before anything goes on the saw',
+        'Dial the locking rabbet in on offcuts first: the dado 1/4" wide with its far shoulder one CALIPERED sheet thickness back from the end, then the rabbet taken down until the tongue drops in. Two settings, then they do not move again',
+        'Cut the corners — 4 dados in the sides, 4 rabbeted ends on the fronts and backs, the rabbet on the OUTER face every time',
         'Groove for the bottoms, notch the backs for the undermount locking devices',
         'Assemble and check each box for square; undermount slides are unforgiving of a racked box',
         'Dry-fit one box into its cabinet and confirm the slide engages before building the rest',
       ],
       notes: [
-        `${drawerBoxes} drawer boxes. Build one, test it, then batch the rest.`,
+        `${drawerBoxes} drawer boxes, ${4 * drawerBoxes} locking-rabbet corners. Build one, test it, then batch the rest.`,
         'Undermount slides want ±1/32". Measure each finished box rather than trusting the cut list.',
       ],
     },

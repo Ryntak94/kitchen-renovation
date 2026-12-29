@@ -9,3 +9,5 @@
 - [Check it reached him, not just computed](check-it-reached-him-not-just-computed.md) — "I don't see it" means my rendering or delivery broke, not his looking
 - [Carcass joinery: fully housed](carcass-joinery-dados-dropped.md) — no prefinished ply so glue is live; wall tops notched, wall bottoms rabbeted flush with a full-width doubler; shelves get a dropped maple nosing
 - [Drawer front fixing](drawer-front-fixing.md) — rails not the panel field; 3/4" band on every front size, adjustable-vs-fixed still open
+- [Drawer box corner joint](drawer-box-corner-joint.md) — locking rabbet all four corners, rabbet-and-dado form; only the front/back length moved
+- [Flat panel top drawers](flat-panel-top-drawers.md) — 5 flat solid-maple tops vs 8 shaker; single-board fronts, no glue-up, prototype lost its loose front

@@ -42,7 +42,7 @@ These are baked into the cut-list maths. Changing one means changing
 | Carcass | Frameless, full overlay |
 | Joinery | Every part housed in the sides, every housing 1/4" deep: stopped dados for bottoms and hanging rails (and a centre partition, where a box has one — none currently do); top-edge notches for the base stretchers and the wall/tall tops; a rear rabbet for the 1/2" back. Every housing is open perpendicular to the side's inner face, so a box assembles as a sandwich — nothing slides, nothing has a strict order. No screw in any housing and none in any side face except the two diagonal corners; what holds a housing while the glue cures is a brad through the side face into the part's edge, because no clamp reaches across the box. No pocket holes |
 | Door style | Shaker |
-| Drawer fronts | 5-piece shaker, full cabinet width |
+| Drawer fronts | Full cabinet width. TOP drawer of every stack is a flat panel in solid hard maple — one board, no frame, no banding; every deeper drawer is a 5-piece shaker. 5 flat against 8 shaker |
 | Slides | Undermount soft-close |
 | Support | Rear wall ledger, adjustable leg levelers at the front (rehearsed on the prototype facade) |
 | Countertop | Maple butcher block, pure tung oil |
@@ -168,18 +168,25 @@ tall cabinets get doors and shelves.
   carrying a 32" x 24" butcher block top, on a 48" x 54" stud wall
   built to hang it the way the kitchen hangs nineteen. Its own material list,
   cut list, sheet layouts, build order, and the numbers to take off it with a
-  tape. It carries two side-by-side comparisons — the doors differ by panel
-  thickness only, the drawer fronts by rail width only. The second drawer front
-  is built on the same setups and then never hung: a comparison you only look
-  at does not need to work, and making it work is what used to cost a centre
-  partition and half the width of both drawer boxes.
+  tape. The hardwood gets a cutting diagram of its own: which board to ask
+  for, then every rip and every crosscut on each board in the order, including
+  the end trim every position is measured from and any ripped strip that
+  carries no part at all because it is the margin. It carries one side-by-side
+  comparison, on the doors: panel thickness only, flat back against hollow
+  back, in the same opening. The drawer-front comparison is gone as of
+  2026-12-28 — its own drawer front is now a flat panel, and a slab has no
+  rails to compare. What that gives up is written down on the tab: nothing on
+  the piece rehearses the kitchen's eight five-piece drawer fronts or their
+  rail-band fixing.
 - **Build notes** — an index of the know-how that is not derivable from the
   cut lists: what is actually hard for a first-time woodworker, the two
   parallel tracks the project really runs on, flat-versus-square on the walls,
   what cutting the butcher block actually involves, why the counter joints are
   bolted rather than glued, which faces get oiled, how the top is fastened so
   it can still move, spraying 41 fronts, and which hardware goes on at the
-  bench versus after install. Eleven sections, each deep-linkable as
+  bench versus after install, the locking rabbet at the drawer-box corners, and
+  why the flat top-drawer fronts are solid maple rather than banded ply.
+  Fourteen sections, each deep-linkable as
   `#notes/note-<id>`, with a Sources table — the countertop guidance is cited
   to manufacturer installation sheets (Boos, Grothouse, Counter-Form) and the
   movement figures to the USDA Wood Handbook.
@@ -236,9 +243,9 @@ Build one piece before you cut nineteen cabinets. One piece, one construction
 48" x 54" freestanding stud wall to hang it on, 1/2" rock, 2x4 ledger
 ```
 
-Three sheets, 8 bf of maple as three 6-ft 1x8s, a wall to hang it on, and
-about $649 at the till — of which roughly $453 is actually eaten by the piece;
-the rest is offcut the kitchen uses. 33 parts, 18.9 hours. All seven 3/4" parts
+Three sheets, 6 bf of maple as 1x8 S4S, a wall to hang it on, and
+about $645 at the till — of which roughly $432 is actually eaten by the piece;
+the rest is offcut the kitchen uses. 24 parts, 18.1 hours. All seven 3/4" parts
 nest on a single sheet at 61.2% yield. No sample doors in the other two
 constructions: carrying a whole sheet of door ply and a 5/4 board home for one
 door each cost $188 and 1 of the 4 sheets, and a construction you have decided
@@ -246,17 +253,20 @@ against does not need building. Set `sampleDoors: true` in `PROTOTYPE` if you
 change your mind — the tab grows a side-by-side comparison when you do.
 
 Between them those parts cover everything the kitchen will ask of you: the
-carcass scheme, the reveals, both five-piece recipes side by side, the
+carcass scheme, the reveals, the five-piece door recipe and the new flat
+front beside it, the
 undermount drawer maths on a 26 13/16" box against the kitchen's widest at
-31 1/4", the two-pass cut on 33 parts before you do it to 481, the bottom
+31 1/4", the two-pass cut on 24 parts before you do it to 461, the bottom
 rabbeted flush so the toe kick has no slot along its top, and a practice run at
 the tung oil on 5 sq ft instead of 56. It is not one of the kitchen cabinets,
 so it is extra spend — what you get for it is the door construction settled
 with doors in your hand and a real measurement of how long a cabinet takes you.
 
-Two things it deliberately does not settle. The frames arrive S4S, so jointing
-and planing 115 bf of rough stock for the kitchen will still be your first
-time. And the 3/4" sheet is B-2: on this piece the box side *is* the finished
+Three things it deliberately does not settle. The frames arrive S4S, so
+jointing and planing 116 bf of rough stock for the kitchen will still be your
+first time. Nothing on it is a five-piece DRAWER front, so the eight the
+kitchen builds on its deeper drawers — and the rail-band fixing that goes with
+them — get done for the first time on a real cabinet. And the 3/4" sheet is B-2: on this piece the box side *is* the finished
 end, with no panel going over it, so the B face goes inward the way every
 kitchen box side does — which leaves the two faces the room sees here a grade
 below the kitchen's own end panels. Judge the paint on it knowing that.
@@ -389,20 +399,20 @@ of a band takes the far edge as its own outside edge. Four edges off leaves
 95-1/2" x 47-1/2" of usable sheet, and the only edges in the kitchen are edges
 you cut.
 
-**It is not free.** 29 sheets become 33 (about $397), hard maple goes 87 to
-115 bf (about $210), and trimming 481 parts at a touch over two minutes each is
-about 19 hours — the fourth largest line in the shop-hours estimate and the
-newest, so the one most likely to be wrong. The prototype trims 33 parts in a
-claimed 1.3 hours; time that pass separately and the kitchen figure follows.
+**It is not free.** 29 sheets become 33 (about $511), hard maple goes 89 to
+116 bf (about $202), and trimming 461 parts at a touch over two minutes each is
+about 18 hours — the fifth largest line in the shop-hours estimate and the
+newest, so the one most likely to be wrong. The prototype trims 24 parts in a
+claimed 1 hour; time that pass separately and the kitchen figure follows.
 
 **One place the allowance cannot be spent afterwards:** a coped rail end and a
-sticked stile edge *are* finished faces. So on all 164 frame members the order
+sticked stile edge *are* finished faces. So on all 150 frame members the order
 is crosscut rough, rip rough, mill to finished on both axes, *then* cope and
 stick. The board's own surfaced edge is ripped away by the allowance and
 cannot be kept outboard on a stile. The Issues tab says so too.
 
 Set `standards.cutAllowance` to `0` in `data/kitchen.json` to cut every part to
-finished size in one pass; the estimate returns to $11,240.70 and 170 hours.
+finished size in one pass; the estimate returns to $11,257.20 and 175 hours.
 The four-edge trim is independent of it and costs nothing — at zero allowance
 the nest absorbs it and the sheet count does not move.
 
@@ -485,6 +495,17 @@ fasteners  #8 x 1-5/8" through the side face into the two diagonal corners, 1" 1
            the Cut lists tab with what covers each head.
 cleats     3/4" ply pairs carrying the undermount slides for every drawer
            above the lowest one, which mounts to the cabinet bottom
+drawers    1/2" ply boxes, LOCKING RABBET at all four corners. The sides run
+           the full box depth and their ends are the box's front and rear
+           faces; a 1/4" x 1/4" dado crosses the inner face of each side near
+           each end, its far shoulder one calipered sheet thickness back from
+           the end, leaving ~1/4" of side as the lip. The front and the back
+           are rabbeted at each end on their OUTER face down to a 1/4" tongue
+           at the inner face, so their length is the clear interior PLUS a
+           tongue each end. The lip fills the rabbet and the front finishes
+           flush with the side's end. Pull the front and the tongue bears on
+           the lip. The dado's width is the cutter and the tongue is rabbeted
+           to fit — only the dado's POSITION comes off a calipered sheet.
 ```
 
 ### Grain direction
@@ -510,7 +531,10 @@ one band, and a shelf resists its span.
 
 Drawer boxes follow the undermount formula exactly: box width is the cabinet
 interior minus 42 mm, and box depth equals the nominal slide length — not
-approximately, exactly.
+approximately, exactly. The locking rabbet at the corners does not touch
+either figure: the tongues go into the sides, so the only part it lengthens is
+the front and the back, by 1/4" at each end. A 14 1/16" box front/back is cut
+at 13 9/16" rather than 13 1/16".
 
 Bottoms are 1/2" ply, rabbeted all round on their **top** face to a 1/4"
 tongue. The tongue sits in the same 1/4" groove a 1/4" bottom would, 1/2" up

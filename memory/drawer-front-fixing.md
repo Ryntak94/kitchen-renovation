@@ -29,4 +29,11 @@ proper front-fixing hardware (~$45 across 13 drawers, adjustable forever).
 Pull bolts are the exception to the rail rule — centred in the panel field by
 design, and a through-bolt needs no thread purchase there.
 
-Related: [[carcass-joinery-dados-dropped]], [[ryan-reaches-for-existing-shop-idioms]].
+**Scope narrowed 2026-12-28.** The top drawer of every stack is a flat panel
+in solid maple now, so this rule governs the EIGHT deeper shaker fronts only;
+on the five slabs a screw lands anywhere in solid 3/4". See
+[[flat-panel-top-drawers]]. The prototype no longer carries a five-piece
+drawer front at all, so the rail band gets driven for the first time on a
+real cabinet.
+
+Related: [[carcass-joinery-dados-dropped]], [[ryan-reaches-for-existing-shop-idioms]], [[flat-panel-top-drawers]].

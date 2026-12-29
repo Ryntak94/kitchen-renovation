@@ -297,6 +297,91 @@ export const STANDARDS = {
   slideLength: 21,          // nominal; box depth must equal this exactly
   drawerBoxHeightDeduction: 2,   // front height - this = box height
   drawerBoxMinHeight: 3,
+  // ---- flat-panel top drawers -------------------------------------------
+  // Decided 2026-12-28. The TOP drawer of every stack gets a FLAT PANEL front
+  // — one rectangle of 3/4" ply, four banded edges, no stiles, no rails, no
+  // groove — and every deeper drawer keeps the five-piece shaker front. On
+  // this kitchen the rule splits 5 flat against 8 shaker, and position and
+  // height agree on every one of them: the tops are 6" to 6 9/16", the deeper
+  // ones 10 9/16" and 12 1/2".
+  //
+  // The rule is POSITION, not height, because that is how it was decided: the
+  // top drawer of a stack, and a lone drawer over a pair of doors counts as
+  // one. If a design ever puts a tall drawer at the top of a stack it will
+  // come out flat, and that is the rule working, not failing.
+  //
+  // Two consequences worth holding onto. A slab is solid 3/4" ply everywhere,
+  // so the drawer-front fixing rule — screws into the 3/4" band at the top and
+  // bottom rails, never the panel field — applies to the EIGHT shaker fronts
+  // only; on a flat front a screw can land anywhere. And a slab has no frame
+  // members, so it takes no hard maple at all: the whole drawer-front share of
+  // the 2 3/4" strip disappears from the lumber order.
+  flatPanelTopDrawer: true,
+  // What a flat front is MADE of, which is a separate decision from whether
+  // to have one.
+  //   'hardwood' — one board of hard maple, no glue-up. These fronts are only
+  //                6" to 6 9/16" tall, so each one comes off a single wide
+  //                board: rip to height, crosscut to length, done. Solid
+  //                edges on the front you pull every day, and no banding.
+  //   'ply'      — 3/4" maple ply, all four edges banded. Dead stable, comes
+  //                off a sheet already on the order, and puts iron-on banding
+  //                on four show edges of a handled front.
+  // The shelf nosing settled the same argument the other way round on
+  // 2026-12-23: banding was dropped from the one shelf edge you reach past
+  // daily because it is the edge most likely to chip. A drawer front is
+  // handled harder than a shelf edge.
+  flatPanelStock: 'hardwood',
+  // Widest board on the list, actual: a 1x10 dresses to 9 1/4". A solid flat
+  // front wider than this across the grain stops being one board and becomes
+  // a glue-up, which is a different job and a different tool list.
+  widestBoard: 9.25,
+
+  // ---- drawer box corners: locking rabbet --------------------------------
+  // Specified 2026-12-28. The four corners of every drawer box are a LOCKING
+  // RABBET in its rabbet-and-dado form, which is the one this shop already has
+  // the setups for: a dado across the inner face of each side near its end,
+  // and the front or back rabbeted at that end down to a tongue that drops
+  // into it. Nothing about it is new work — it is the carcass's 1/4" cutter
+  // height and the bottom panel's "rabbet until the tongue drops in" idiom,
+  // pointed at a 1/2" part.
+  //
+  // The junction, front corner, looking down on it:
+  //
+  //        |<-- lip -->|
+  //    ____ ______________________________  side, 1/2" ply
+  //        |          |##|
+  //        |  rabbet  |##|  <- tongue, drawerJointTongue thick,
+  //    ____|__________|##|     drawerJointDepth into the side
+  //        :             |
+  //        :  drawer front, 1/2" ply, edge on
+  //
+  //   - The side runs the FULL box depth and its end is the box's front face.
+  //   - The dado is drawerJointTongue wide and drawerJointDepth deep, its far
+  //     shoulder one sheet thickness back from the side's end. The near
+  //     shoulder is the LIP: caliper the sheet and set the fence off that, not
+  //     off 1/2", or the front finishes proud or shy of the side's end.
+  //   - The front is rabbeted at each end on its OUTER (show) face, leaving a
+  //     tongue at the inner face. Wrong face and the box assembles inside out
+  //     with the lip pointing into the drawer.
+  //   - Pull the front and the tongue bears on the lip. That bearing is the
+  //     whole point of the joint and it is why the drawer front's screws and
+  //     the pull's bolts are no longer hanging off a glue line in end grain.
+  //
+  // Both ends of both parts get it: four identical ends, one dado setting and
+  // one rabbet setting for all 13 boxes.
+  //
+  // What it costs in parts: the front and back each grow by one tongue at each
+  // end, so their length is (box width - two sides) + 2 x drawerJointDepth.
+  // Side length, box height, and the bottom are all unchanged, and box depth
+  // still equals the nominal slide length exactly.
+  //
+  // The bottom groove crosses both tongues, which is expected: the groove is
+  // 1/4" deep and the tongue is 1/4" thick, so at each end the tongue is
+  // interrupted over the groove's width and leaves a short ear below it.
+  // Normal for a grooved drawer, and glued in the dado the ear does not care.
+  // Do not lever on it dry-fitting.
+  drawerJointTongue: 0.25,  // tongue thickness = dado width, set by the cutter
+  drawerJointDepth: 0.25,   // how far the tongue reaches into the side
   drawerMountMethod: 'cleats',   // 'cleats' = ply mounting cleats per side for stacked drawers
   drawerMountCleatWidth: 2.5,
   drawerFrontMinHeight: 4.5,
@@ -776,14 +861,23 @@ export const PANEL_VARIANTS = {
 // a 26 13/16" box against the kitchen's widest at 31 1/4", and a practice run
 // at the tung oil finish, in one object you can stand in the shop.
 //
-// It carries TWO comparisons, each decided by looking, and they are deliberately
-// on different parts so neither confounds the other. Both are judged edge to
-// edge, because that is the only arrangement in which two things can honestly
-// be compared by eye — but only the doors need two fitted fronts to do it. The
-// drawer recipes are one fitted front and one LOOSE one you hold up beside it,
-// which is what took the centre partition out of the piece:
-//   - the doors differ by panel thickness only -> flat back vs hollow back
-//   - the drawers differ by rail/stile width only -> 2 1/4" vs 1 3/4"
+// It carries ONE comparison now, on the doors: panel thickness only, flat back
+// against hollow back, judged edge to edge in the same opening — which is the
+// only arrangement in which two things can honestly be compared by eye.
+//
+// There used to be a second comparison on the drawer fronts, 2 1/4" rails
+// against 1 3/4", run as one fitted front plus one LOOSE front held up beside
+// it. It is gone as of 2026-12-28, and not because it was answered: the top
+// drawer of every stack is a FLAT PANEL now, and a slab has no rails to
+// compare. Dropping it takes the loose front off the piece and the whole
+// drawer-front share of the hard maple with it.
+//
+// What goes with it, stated plainly because the piece no longer covers it:
+// the kitchen still builds EIGHT five-piece shaker fronts on its deeper
+// drawers, and nothing on this prototype rehearses one. Their rail-band
+// fixing — screws into the 3/4" band at the top and bottom rails, never the
+// panel field — is the part that gets practised for the first time on a real
+// cabinet. Accepted knowingly on 2026-12-28.
 export const PROTOTYPE = {
   cabinet: {
     id: 'PROTO',
@@ -816,21 +910,10 @@ export const PROTOTYPE = {
       // centre reveal the way every kitchen pair does, and a carcass with no
       // fastener in it at all — the partition's four screws were the last.
       drawers: [{ height: 6, across: 1 }],
-      // The kitchen's drawer-front recipe is 1 3/4" rails and stiles, narrower
-      // than the 2 1/4" the doors use, so a short front does not come out all
-      // frame. The FITTED front is built to the kitchen's own recipe, so the
-      // piece shows the default in its real reveal context.
-      //
-      // One entry per fitted front, left to right.
-      drawerFrames: [1.75],
-      // Built to the same size and the same panel spec as the fitted front,
-      // and deliberately NOT attached: this is the 2 1/4" door recipe, made
-      // to be held up against the fitted 1 3/4" one and then put down. Same
-      // cope-and-stick setting — rail width is a rip width, so the whole
-      // comparison costs one more trip to the rip fence.
-      //
-      // On a 29 7/8" x 6" front it is 1 1/2" of visible panel against 2 1/2".
-      spareDrawerFronts: [2.25],
+      // No drawerFrames and no spareDrawerFronts any more. This is the TOP
+      // drawer of its cabinet — the only drawer on it — so under
+      // flatPanelTopDrawer its front is a slab: one 29 7/8" x 6" rectangle of
+      // 3/4" ply, four banded edges, no frame to give a rail width to.
       doorCount: 2,
       // Deliberately NOT the same door: one 1/2"-panel door beside one
       // 1/4"-panel door in the same opening. Both coped and sticked off one
@@ -842,20 +925,16 @@ export const PROTOTYPE = {
       // this cabinet must finish flush", and it would be a lie about the
       // right-hand one — which is the whole reason it is in the pair.
       doorPanels: ['ply-0.5', 'ply-0.25'],
-      // The drawer fronts are not part of THAT comparison and do not need to
-      // be: on a drawer front a flat back is not a preference, it is what the
-      // hardware wants. The drawer BOX front lands on the back of this piece,
-      // and against a hollow back most of that face is over a 1/4" void with
-      // only a thin band of rail to bear on. The pull bolts through the dead
-      // centre of the panel as well. Both want something solid behind them.
-      // So: 1/2" flat-backed on both drawers, and the only thing that moves
-      // between them is the rail width above.
-      drawerPanels: ['ply-0.5'],
+      // No drawerPanels either. The flat-back-versus-hollow question was only
+      // ever a question about a FRAMED front — the box front bearing on
+      // something solid, the pull bolting through something solid. A slab is
+      // solid 3/4" ply across its whole back, so it answers both by existing,
+      // and it answers them better than the 1/2" flat-backed panel did.
     },
     notes: 'Freestanding test piece. Both ends show, and nothing behind it carries the box. '
       + 'One full-width drawer over a pair of doors that close on their own centre reveal; no centre partition, and no fastener anywhere in the carcass. '
       + 'The two doors differ by panel thickness only, which means they differ at the back only. '
-      + 'The two drawer fronts differ by rail width only, which means they differ at the front only — and the second one is loose, built to be held up beside the fitted one.',
+      + 'The drawer front is a flat panel, the same slab the kitchen\'s five top drawers get — no frame, no panel, no hardwood, and no comparison left to make on it.',
   },
   // The prototype buys its frame stock surfaced, where the kitchen does not.
   // Not a different opinion about lumber — a different order size. At roughly

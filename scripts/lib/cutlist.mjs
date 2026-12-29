@@ -112,8 +112,12 @@ export function frontLayout(cab, std = STANDARDS) {
   // either side of it, and the box in that bay, are narrower than the cabinet
   // interior by their share of it. carcassParts cuts the partition; the row
   // records how many bays there are so drawerBoxParts can size the box.
-  const drawerRow = (height, across, startIndex) => {
+  // The top row of any drawer stack — including a lone drawer over a pair of
+  // doors — is a FLAT PANEL front, and everything below it stays five-piece.
+  // Decided on position rather than height; see flatPanelTopDrawer.
+  const drawerRow = (height, across, startIndex, isTop = false) => {
     const n = Math.max(1, Math.round(across || 1));
+    const slab = !!std.flatPanelTopDrawer && isTop;
     const width = n === 1
       ? fullWidth
       : r16((box.width - std.revealOuter - (n - 1) * std.revealCenter) / n);
@@ -124,7 +128,7 @@ export function frontLayout(cab, std = STANDARDS) {
     }
     return Array.from({ length: n }, (_, k) => ({
       kind: 'drawer', count: 1, height, width, index: startIndex + k,
-      bays: n, pos: k,
+      bays: n, pos: k, build: slab ? 'slab' : 'frame',
       // All but the last front of a row sit on the same line as the next one,
       // so the face layout must not drop down a row between them.
       ...(n > 1 ? { align: 'explicit', startX: r16(x0 + k * (width + std.revealCenter)), rowContinues: k < n - 1 } : {}),
@@ -140,7 +144,7 @@ export function frontLayout(cab, std = STANDARDS) {
     const n = f.drawers?.length || f.drawerCount || 3;
     const heights = distributeDrawerHeights(n, faceHeight, f.drawers, std, warnings);
     const fronts = [];
-    heights.forEach((h, i) => fronts.push(...drawerRow(h, rowAcross(i), fronts.length)));
+    heights.forEach((h, i) => fronts.push(...drawerRow(h, rowAcross(i), fronts.length, i === 0)));
     checkFrames(fronts.length);
     return { fronts, warnings };
   }
@@ -167,7 +171,7 @@ export function frontLayout(cab, std = STANDARDS) {
       warnings.push(`${stackH}" of drawer fronts leaves only ${doorH}" for the doors under them`);
     }
     const fronts = [];
-    heights.forEach((h, i) => fronts.push(...drawerRow(h, rowAcross(i), fronts.length)));
+    heights.forEach((h, i) => fronts.push(...drawerRow(h, rowAcross(i), fronts.length, i === 0)));
     checkFrames(fronts.length);
     fronts.push({ kind: 'door', count: doorCount, height: doorH, width: doorWidth(doorCount), index: fronts.length, ...doorBuild });
     return { fronts, warnings };
@@ -749,6 +753,62 @@ export function fivePieceParts(front, opt, std, kindLabel, cabId, sheets = {}) {
            variants };
 }
 
+/**
+ * A flat-panel front: one rectangle of 3/4" ply, four banded edges.
+ *
+ * There is no frame, so there is nothing to cope and stick, no groove, no
+ * panel and no hardwood. That makes it the cheapest and fastest front in the
+ * plan and the only one with no joinery at all — the whole of its difficulty
+ * is in the banding and in the fact that an unbroken 3/4" face shows every
+ * ripple in the sheet.
+ *
+ * It returns the same shape fivePieceParts does, with the frame geometry left
+ * null rather than zeroed: a caller asking for stileW on a front that has no
+ * stiles should get nothing back and say so, not get a 0 it can draw.
+ */
+export function slabFrontParts(front, std, kindLabel, cabId, sheets = {}) {
+  const n = front.count;
+  const t = std.doorThickness;
+  const solid = (std.flatPanelStock ?? 'hardwood') === 'hardwood';
+  const material = solid
+    ? (sheets.frame || 'maple-4-4')
+    : (sheets.slab || sheets.box || 'ply-0.75-maple');
+  // Grain runs the long way, which on every drawer front in this kitchen is
+  // side to side. Pinned, not left free: a rotated slab beside an unrotated
+  // one is the most obvious mismatch in the room.
+  const horizontal = front.width >= front.height;
+  const warnings = [];
+  // In hardwood these are SINGLE-BOARD fronts, and that is the whole reason
+  // solid is affordable here: at 6"-odd tall there is no glue-up, no
+  // flattening and no jointer. Say so on the part, and say it loudly if a
+  // front ever grows past what one board can give.
+  const roughHeight = front.height + 2 * (std.cutAllowance ?? 0);
+  if (solid && roughHeight > (std.widestBoard ?? 9.25)) {
+    warnings.push(`${cabId} ${kindLabel.toLowerCase()}: a ${fmtIn(front.height)}" flat front needs ${fmtIn(roughHeight)}" of board width with the allowance on — past the widest stock on the list, so this one is a glue-up, not a single board`);
+  }
+  const parts = [{
+    cabinet: cabId, group: 'door', part: `${kindLabel} (flat panel)`, qty: n,
+    length: horizontal ? front.width : front.height,
+    width: horizontal ? front.height : front.width,
+    thickness: t, material, kind: solid ? 'lumber' : 'sheet',
+    grain: 'length',
+    note: `flat panel — one piece, no frame and no joinery. Grain ${horizontal ? 'horizontal' : 'vertical'}, the long way. `
+      + (solid
+        ? `ONE board, no glue-up: rip to ${fmtIn(roughHeight)}" rough height, crosscut to length, then mill to the finished face. Ease the arris; the edges are solid and take paint without banding`
+        : `Band all four edges`)
+      + `. Face size is the finished front: ${fmtIn(front.width)}" × ${fmtIn(front.height)}", `
+      + `so the reveals are cut here and there is no frame to take them out of later`,
+  }];
+  // Every edge of a ply slab is exposed — it is the only front where that is
+  // true. A solid one has no banding at all.
+  const edgeBandLf = solid ? 0 : (2 * (front.width + front.height) * n) / 12;
+  return {
+    parts, warnings, edgeBandLf, slab: true,
+    openW: null, openH: null, stileW: null, topRailW: null, botRailW: null,
+    panelW: null, panelH: null, groove: null, flatBack: true, variants: null,
+  };
+}
+
 /** Drawer box parts, sized to the undermount formula. */
 export function drawerBoxParts(cab, front, std = STANDARDS, drawerSheet = 'ply-0.5-maple', panelSheet = 'ply-0.25-maple', name = null) {
   const box = cabinetBox(cab, std);
@@ -769,6 +829,13 @@ export function drawerBoxParts(cab, front, std = STANDARDS, drawerSheet = 'ply-0
   // setup and leaves the underside of the bottom in one plane.
   const tongue = Math.min(std.drawerBottomTongue ?? bt, bt);
   const grooveD = 0.25;
+  // Locking rabbet at all four corners. The tongue's thickness is the dado's
+  // width — one cutter sets both — and the lip is whatever the sheet has left
+  // over it, which is why the dado's fence setting comes off a calipered sheet
+  // and not off the nominal 1/2".
+  const jt = std.drawerJointTongue ?? t / 2;
+  const jd = std.drawerJointDepth ?? std.dadoDepth ?? 0.25;
+  const lip = r16(t - jt);
   // A bottom the same thickness as the sides comes off the same sheet.
   const bottomSheet = bt === t ? drawerSheet : panelSheet;
   const warnings = [];
@@ -785,6 +852,14 @@ export function drawerBoxParts(cab, front, std = STANDARDS, drawerSheet = 'ply-0
   }
   if (boxW <= 6) warnings.push(`${cab.id} ${who}: box only ${boxW}" wide`);
   if (boxW > 36) warnings.push(`${cab.id} ${who}: ${boxW}" wide — check the slide load rating`);
+  // The lip is the half of the locking rabbet that does the locking. Too thin
+  // and it is a wall of end grain the tongue splits off the first time the
+  // drawer is pulled hard; gone entirely and the joint is a plain rabbet.
+  if (lip <= 0) {
+    warnings.push(`${cab.id} ${who}: a ${fmtIn(jt)}" tongue in ${fmtIn(t)}" ply leaves no lip at all — the locking rabbet needs the tongue thinner than the sheet`);
+  } else if (lip < 0.1875) {
+    warnings.push(`${cab.id} ${who}: locking rabbet lip is only ${fmtIn(lip)}" — thin for ${fmtIn(t)}" ply; drop drawerJointTongue or accept it will want careful clamping`);
+  }
 
   // The four sides of a drawer box are the most-looked-at plywood in a
   // kitchen — you open it every day. Grain runs horizontally on all four so
@@ -801,16 +876,18 @@ export function drawerBoxParts(cab, front, std = STANDARDS, drawerSheet = 'ply-0
   const parts = [
     { cabinet: cab.id, group: 'drawer', part: `${label} side`, qty: 2,
       length: boxD, width: boxH, thickness: t, material: drawerSheet, kind: 'sheet', grain: 'length',
-      note: `grain horizontal; depth must equal the ${boxD}" nominal slide length exactly` },
+      note: `grain horizontal; depth must equal the ${boxD}" nominal slide length exactly. `
+        + `LOCKING RABBET both ends: a ${fmtIn(jt)}" x ${fmtIn(jd)}" dado across the INNER face at each end, its far shoulder one calipered sheet thickness in, leaving a ${fmtIn(lip)}" lip of side over the front's rabbet. Through dado — it runs out at both edges and the full-height tongue fills it` },
     { cabinet: cab.id, group: 'drawer', part: `${label} front/back`, qty: 2,
-      length: r16(boxW - 2 * t), width: boxH, thickness: t, material: drawerSheet, kind: 'sheet', grain: 'length',
-      note: 'grain horizontal, matching the sides; notch the back for the undermount locking devices' },
+      length: r16(boxW - 2 * t + 2 * jd), width: boxH, thickness: t, material: drawerSheet, kind: 'sheet', grain: 'length',
+      note: `grain horizontal, matching the sides; notch the back for the undermount locking devices. `
+        + `Length includes a ${fmtIn(jd)}" tongue at EACH end — ${fmtIn(r16(boxW - 2 * t))}" between the sides plus the two tongues. Rabbet each end on the OUTER face, ${fmtIn(lip)}" x ${fmtIn(jd)}", down to a ${fmtIn(jt)}" tongue at the inner face; rabbet the inner face instead and the box goes together inside out` },
     { cabinet: cab.id, group: 'drawer', part: `${label} bottom`, qty: 1,
       length: bottomGrainAcross ? bSS : bFB, width: bottomGrainAcross ? bFB : bSS, thickness: bt,
       material: bottomSheet, kind: 'sheet', grain: 'length',
       note: (tongue < bt
-        ? `${bt}" panel, rabbeted on its TOP face all round to a ${tongue}" tongue; the tongue sits in the same ${grooveD}" groove, 1/2" up from the bottom edge, so the underside stays flush with the groove shoulder`
-        : `captured in ${grooveD}" grooves, 1/2" up from the bottom edge`)
+        ? `${fmtIn(bt)}" panel, rabbeted on its TOP face all round to a ${fmtIn(tongue)}" tongue; the tongue sits in the same ${fmtIn(grooveD)}" groove, 1/2" up from the bottom edge, so the underside stays flush with the groove shoulder`
+        : `captured in ${fmtIn(grooveD)}" grooves, 1/2" up from the bottom edge`)
         + `. Grain runs ${bottomGrainAcross ? 'side to side' : 'front to back'} — the long way across the span` },
   ];
   return { parts, warnings, boxW, boxWExact, boxD, boxH, bays, interiorW: r16(interiorW) };
@@ -851,12 +928,17 @@ export function cabinetSpec(cab, optionKey, std = STANDARDS, sheets = {}) {
     const label = front.kind === 'door' ? 'Door'
       : front.kind === 'drawer' ? drawerFrontLabel(front, fronts)
       : 'False front';
-    const fp = fivePieceParts(front, opt, std, label, cab.id, sheets);
+    const fp = front.build === 'slab'
+      ? slabFrontParts(front, std, label, cab.id, sheets)
+      : fivePieceParts(front, opt, std, label, cab.id, sheets);
     parts.push(...fp.parts);
     warnings.push(...fp.warnings);
     edgeBandLf += fp.edgeBandLf;
 
-    const entry = { ...front, label, geometry: { openW: fp.openW, openH: fp.openH, stileW: fp.stileW, topRailW: fp.topRailW, botRailW: fp.botRailW, panelW: fp.panelW, panelH: fp.panelH, flatBack: fp.flatBack, groove: fp.groove } };
+    // A slab has no frame geometry at all. Null, not zeroes: everything that
+    // reads geometry already guards for its absence, and a zero would draw.
+    const entry = { ...front, label, geometry: fp.slab ? null
+      : { openW: fp.openW, openH: fp.openH, stileW: fp.stileW, topRailW: fp.topRailW, botRailW: fp.botRailW, panelW: fp.panelW, panelH: fp.panelH, flatBack: fp.flatBack, groove: fp.groove } };
     if (fp.variants) entry.variants = fp.variants;
 
     if (front.kind === 'door') doorCount += front.count;

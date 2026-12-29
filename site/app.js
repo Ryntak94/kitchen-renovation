@@ -737,7 +737,8 @@ addTab('cabinets', 'Cabinets', () => {
       h += `<div class="card"><h4>Fronts, top to bottom</h4>${tableHtml([
         { h: 'Front', get: (f) => esc(f.label) + (f.count > 1 ? ` ×${f.count}` : '') },
         { h: 'Size', n: true, get: (f) => `${frm(f.width)} × ${frm(f.height)}` },
-        { h: 'Panel', n: true, get: (f) => f.geometry ? `${frm(f.geometry.panelW)} × ${frm(f.geometry.panelH)}` : '—' },
+        { h: 'Panel', n: true, get: (f) => f.build === 'slab' ? '<span class="pill">flat panel</span>'
+            : f.geometry ? `${frm(f.geometry.panelW)} × ${frm(f.geometry.panelH)}` : '—' },
         { h: 'Drawer box', n: true, get: (f) => f.drawerBox ? `${frm(f.drawerBox.width)} × ${frm(f.drawerBox.depth)} × ${frm(f.drawerBox.height)}` : '—' },
       ], cab.fronts)}</div>`;
     }
@@ -1078,6 +1079,105 @@ const protoId = (kind, key) => `proto:${kind}:${key}`;
  * running off to the right. The groove is in the same place on both. What
  * moves is where the tongue sits within the panel's own thickness.
  */
+/**
+ * How to cut the hardwood: every board in the order, every rip, every crosscut.
+ *
+ * The tables above decide WHICH board to buy and how many; this is the only
+ * place the plan says what to do at the saw. Three things are drawn that no
+ * table can carry: the end trim that every part position is measured from, the
+ * waste strip below the last rip, and the strips the order supplies but the
+ * parts do not fill — which is where "room for error" physically lives.
+ */
+function boardCutSvg(cp) {
+  const scale = 9.2;
+  const PAD = 18;
+  const HEAD = 21;          // label line above each board
+  const GAP = 14;           // between boards
+  const bw = cp.boardLength * scale;
+  const bh = cp.actualWidth * scale;
+  const W = bw + PAD * 2;
+  const H = PAD * 2 + cp.boards.length * (HEAD + bh + GAP) + 14;
+  const ts = cp.trim * scale;
+  let b = '';
+  let y0 = PAD;
+
+  for (const bd of cp.boards) {
+    // "2 x 2 3/4"", not "2 3/4" + 2 3/4"" — the rip plan is a count and a
+    // fence setting, and reading it as a sum is how you rip the wrong board.
+    const groups = [];
+    for (const st of bd.strips) {
+      const last = groups[groups.length - 1];
+      if (last && last.w === st.width) last.n += 1; else groups.push({ w: st.width, n: 1 });
+    }
+    const rip = groups.map((g) => `${g.n} × ${frm(g.w)}`).join(' + ');
+    b += text(PAD, y0 + 11, `Board ${bd.index} of ${cp.boards.length} — rip ${rip}`, 10, 'start',
+              'fill="var(--text)" font-weight="600"');
+    if (bd.index === 1) b += text(PAD + bw, y0 + 11, 'grain →', 9, 'end');
+    const by = y0 + HEAD;
+    b += rect(PAD, by, bw, bh, C.surface2, C.strong, 1.4);
+
+    for (const st of bd.strips) {
+      const sy = by + st.y * scale;
+      const sh = st.width * scale;
+      b += rect(PAD + ts, sy, bw - ts, sh, C.ply, C.plyEdge, 0.9);
+      for (const pc of st.pieces) {
+        const x = PAD + pc.start * scale;
+        const w = pc.len * scale;
+        b += rect(x, sy, w, sh, /door/i.test(pc.part) ? C.door : C.drawer, C.doorEdge, 0.9);
+        // The part name already says "Spare" on the loose front's members, so
+        // the cabinet id would only repeat it.
+        const who = pc.cabinet === 'PROTO' || /^spare/i.test(pc.part) ? '' : pc.cabinet + ' ';
+        const lines = w > 92
+          ? [`${who}${pc.part}`.trim(), `${fr(pc.len)} rough → ${fr(pc.finLength)}`]
+          : w > 38 ? [fr(pc.len)] : [];
+        lines.forEach((t, i) => {
+          b += text(x + w / 2, sy + sh / 2 + (i - (lines.length - 1) / 2) * 9 + 3,
+                    t, Math.min(8.5, sh / 2.8), 'middle', 'fill="var(--text)"');
+        });
+      }
+      // What is left at the far end of this strip, which is the margin the
+      // "room for error" column is counting. Only labelled where the label
+      // fits inside the gap — a "4 1/4 free" printed over the last part reads
+      // as that part's size, which is the one mistake this drawing must not
+      // invite.
+      const last = st.pieces[st.pieces.length - 1];
+      const used = last ? last.start + last.len : cp.trim;
+      const freeW = (cp.boardLength - used) * scale;
+      const label = st.pieces.length ? `${fr(st.free)} free` : `SPARE STRIP — ${fr(st.free)} free`;
+      if (freeW > label.length * 5.2) {
+        b += text(PAD + bw - 4, sy + sh / 2 + 3, label, 8, 'end', 'fill="var(--text-faint)"');
+      }
+    }
+
+    // The trim off one end, before any part is crosscut, drawn OVER the strips
+    // because every start position on this board is measured from the dashed
+    // line and not from the end the board arrives with.
+    b += rect(PAD, by, ts, bh, C.accent, 'none', 0);
+    b += line(PAD + ts, by, PAD + ts, by + bh, C.accent, 1, '5 3');
+
+    // Leftover width under the last rip: the board's own margin for a rip that
+    // wanders or a board that comes in narrow. Not a part, and not firewood
+    // either until you cut it off.
+    if (bd.spareWidth > 0.2) {
+      const wy = by + bd.usedWidth * scale;
+      const wh = bd.spareWidth * scale;
+      b += line(PAD, wy, PAD + bw, wy, C.dim, 0.8, '4 3');
+      if (wh > 9) b += text(PAD + bw / 2, wy + wh / 2 + 3, `${fr(bd.spareWidth)} of width over — margin, not a part`, 8, 'middle', 'fill="var(--text-faint)"');
+    }
+    y0 = by + bh + GAP;
+  }
+
+  const caption = [
+    `${cp.boards.length} × ${cp.lengthFt}-ft ${cp.nominal} at ${frm(cp.actualWidth)} actual. `
+      + `${frm(cp.trim)} off one end of every strip first — positions above are measured from the dashed line.`,
+    `${frm(cp.kerf)} kerf. Sizes are ROUGH: mill to finished on BOTH axes before you cope — a coped end cannot be trimmed after.`,
+  ];
+  caption.forEach((t, i) => {
+    b += text(PAD, H - 18 + i * 11, t, 8.5, 'start', 'fill="var(--text-faint)"');
+  });
+  return svg(Math.round(W), Math.round(H), b, 'aria-label="Cutting diagram for the hardwood boards"');
+}
+
 function doorSectionSvg(v, geom, std, side) {
   const SC = 96;                       // px per inch — a section, not an elevation
   const stileW = 1.5;                  // only the inner part of the stile is interesting
@@ -1505,11 +1605,14 @@ addTab('prototype', 'Prototype', () => {
   h += `<div class="card"><h4>Fronts, top to bottom</h4>${tableHtml([
     { h: 'Front', get: (f) => esc(f.label) + (f.count > 1 ? ` ×${f.count}` : '') },
     { h: 'Size', n: true, get: (f) => `${frm(f.width)} × ${frm(f.height)}` },
-    { h: 'Panel', n: true, get: (f) => f.geometry ? `${frm(f.geometry.panelW)} × ${frm(f.geometry.panelH)}` : '—' },
-    { h: 'Panel stock', n: true, get: (f) => f.variants
-        ? f.variants.map((v) => frm(v.thickness)).join(' / ')
+    { h: 'Panel', n: true, get: (f) => f.build === 'slab' ? '<span class="pill">flat panel</span>'
+        : f.geometry ? `${frm(f.geometry.panelW)} × ${frm(f.geometry.panelH)}` : '—' },
+    { h: 'Panel stock', n: true, get: (f) => f.build === 'slab'
+        ? `${frm(K.standards.doorThickness)} ${K.standards.flatPanelStock === 'hardwood' ? 'solid maple' : 'ply'}`
+        : f.variants ? f.variants.map((v) => frm(v.thickness)).join(' / ')
         : f.geometry ? frm(K.standards.doorPanelThickness) : '—' },
-    { h: 'Back', get: (f) => !f.geometry ? '—'
+    { h: 'Back', get: (f) => f.build === 'slab' ? '<span class="pill ok">solid</span>'
+        : !f.geometry ? '—'
         : f.variants ? f.variants.map((v) => v.flushBack ? '<span class="pill ok">flat</span>' : `${fr(v.backRecess)}" hollow`).join(' / ')
         : f.geometry.flatBack ? '<span class="pill ok">flat</span>' : 'hollow' },
     { h: 'Drawer box', n: true, get: (f) => f.drawerBox ? `${frm(f.drawerBox.width)} × ${frm(f.drawerBox.depth)} × ${frm(f.drawerBox.height)}` : '—' },
@@ -1840,6 +1943,42 @@ addTab('prototype', 'Prototype', () => {
       ${bp.rejectedSingle ? `<div class="fix">${bp.rejectedSingle.boards} × ${bp.rejectedSingle.lengthFt}-ft
         ${esc(bp.rejectedSingle.nominal)} is the one-board route to the same ${bp.minSpare} spare on every width, at
         ${usd2(bp.rejectedSingle.cost)} against ${usd2(bp.total)}.</div>` : ''}</div>`;
+    if ((bp.wideShort || []).length) {
+      const ws = bp.wideShort;
+      h += `<div class="msg warning"><span class="scope">this order is an upper bound</span>
+        Every board above is planned <strong>rip first</strong>: a strip runs the full length of the board. That is
+        right for rails and stiles and wrong for the flat ${plural(ws.length, 'front')} —
+        ${ws.map((w) => `${frm(w.width)} wide and only ${frm(w.longest)} long`).join(', ')} — which reserves a whole
+        board's length for a part that uses ${ws.map((w) => frm(w.longest)).join(' and ')} of it.
+        <span class="fix">In the shop you crosscut first: take ${ws.map((w) => frm(w.longest + K.standards.boardEndTrim)).join(' and ')}
+        off the end of a board, rip that piece to ${ws.map((w) => frm(w.width)).join(' and ')}, and the rest of the same board still
+        rips into ${frm(bp.need[0][0])} strips. Expect to buy less than this says — the planner cannot express that cut
+        and will not pretend to.</span></div>`;
+    }
+
+    if (bp.cutPlan) {
+      const cp = bp.cutPlan;
+      const spareStrips = cp.boards.flatMap((bd) => bd.strips).filter((st) => !st.pieces.length);
+      h += `<h4 id="proto-board-cuts">How to cut it</h4>
+        <p class="lede">Every board in that order, every rip and every crosscut. Parts are placed longest
+        first and first-fit across the strips — the same packing the "room for error" column above is scored
+        on, so the spare the table claims is a hole you can see.</p>
+        <div class="drawing">${boardCutSvg(cp)}
+          <div class="legend"><span><i style="background:var(--door)"></i>door frame members, ${frm(K.standards.doorStileWidth)} finished</span>
+          <span><i style="background:var(--drawer)"></i>drawer-front members, ${frm(K.standards.drawerFrontStileWidth)} finished</span>
+          <span><i style="background:var(--accent);border-color:var(--accent)"></i>end trim off first</span>
+          <span><i style="background:var(--ply)"></i>ripped strip, no part on it yet</span></div>
+        </div>`;
+      if (spareStrips.length) {
+        h += `<div class="msg info"><span class="scope">the spare is a whole strip</span>
+          ${plural(spareStrips.length, 'ripped strip')} in this order ${spareStrips.length === 1 ? 'carries' : 'carry'}
+          no part at all — ${spareStrips.map((st) => `${fr(st.free)}" of ${frm(st.width)}`).join(', ')}.
+          That is not slack in the packing, it is the margin: ${esc(bp.best.tightest.longestPart.toLowerCase())}s
+          at ${frm(bp.best.tightest.longestLen)} long are the thing it is being held for. Rip it with the rest
+          and leave it uncut until something goes wrong.</div>`;
+      }
+    }
+
     for (const c of (bp.cheaper || [])) {
       h += `<div class="msg warning"><span class="scope">not this one</span>${esc(c.nominal)} · ${c.lengthFt} ft fits,
         and at ${usd2(c.cost)} it is ${usd2(b.cost - c.cost)} less — but it leaves <strong>no</strong> spare
@@ -1847,9 +1986,15 @@ addTab('prototype', 'Prototype', () => {
     }
 
     if (quoted && !quoted.feasible) {
-      h += `<div class="msg info"><span class="scope">the 1x4 question</span>Yes, you rip it — nobody sells
-        ${bp.need.map(([w]) => frm(w)).join(' or ')} stock. But a ${esc(quoted.nominal)} cannot carry both widths at
-        once, so it takes ${quoted.boards} boards.</div>`;
+      // An infeasible option has no board count to quote — it has a reason.
+      // Name the strip that will not come off it, because "cannot carry both
+      // widths" is the wrong story once one width is wider than the board.
+      const tooWide = bp.need.map(([w]) => w).filter((w) => w + (K.standards.boardWidthReserve || 0) > quoted.actualWidth);
+      h += `<div class="msg info"><span class="scope">the ${esc(quoted.nominal)} question</span>Yes, you rip it — nobody sells
+        ${bp.need.map(([w]) => frm(w)).join(' or ')} stock. But a ${esc(quoted.nominal)} is ${frm(quoted.actualWidth)} actual, and
+        ${tooWide.length
+          ? `the ${tooWide.map((w) => frm(w)).join(' and ')} strip${tooWide.length === 1 ? '' : 's'} will not come off it at any price`
+          : 'it cannot cover every width this piece needs'} — ${esc(quoted.why)}. It is out of the comparison, not merely dearer.</div>`;
     } else if (quoted) {
       h += `<div class="msg info"><span class="scope">why not the ${esc(quoted.nominal)}</span>Yes, you rip it either
         way — nobody sells ${bp.need.map(([w]) => frm(w)).join(' or ')} stock, so every route ends at the table saw.

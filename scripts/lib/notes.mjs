@@ -98,11 +98,11 @@ export const BUILD_NOTES = [
       ['Rough and finished are both on the cut list, and only one of them fits',
         'Every cut-list row carries both. ROUGH is what you mark on the sheet and what the nesting diagrams are drawn at. FINISHED is the size the box is built to — every interior, housing, drawer box, slide length and appliance slot in this plan was computed from it, and none of those numbers moved. A part still at its rough size is 1" too big in both directions and will not enter a dado. Tick each part off as it comes back to finished, because in a stack the two look identical.'],
       ['The one place the allowance cannot be spent afterwards',
-        'A coped rail end and a sticked stile edge ARE the finished faces. Cut a rail 1/2" long at each end and trim it back and you cut the cope off with the waste. So on all 164 frame members the order is: crosscut rough, rip rough, mill to finished on BOTH axes, and only then cope and stick. Two things follow. The board\'s own surfaced edge is ripped away by the allowance and cannot be kept outboard on a stile, so the stile\'s show edge is one you made. And rail length is set once by the cope shoulder and is not recoverable.'],
+        'A coped rail end and a sticked stile edge ARE the finished faces. Cut a rail 1/2" long at each end and trim it back and you cut the cope off with the waste. So on all 150 frame members the order is: crosscut rough, rip rough, mill to finished on BOTH axes, and only then cope and stick. Two things follow. The board\'s own surfaced edge is ripped away by the allowance and cannot be kept outboard on a stile, so the stile\'s show edge is one you made. And rail length is set once by the cope shoulder and is not recoverable. The 5 flat drawer fronts are the exception that proves it: nothing on them is coped, so their allowance really can be spent on all four edges, and should be — an unbroken painted face wants the extra pass.'],
       ['What it costs',
-        '29 sheets become 33 — about $397 of plywood — and hard maple goes 87 to 115 bf for another $210. The bigger number is time: at a touch over 2 minutes a part, trimming 481 parts is about 19 hours, which is more than the dados and the edge banding put together and the fourth largest line in the estimate. That rate is an estimate nobody has measured, and the prototype is where it gets measured: 33 parts, 1.3 hours by the same figure. Time that pass separately from the rest of the box.'],
+        '29 sheets become 33 — about $511 of plywood — and hard maple goes 89 to 116 bf for another $202. The bigger number is time: at a touch over 2 minutes a part, trimming 461 parts is about 18 hours, which is more than the dados and the edge banding put together and the fifth largest line in the estimate. That rate is an estimate nobody has measured, and the prototype is where it gets measured: 24 parts, 1 hour by the same figure. Time that pass separately from the rest of the box.'],
       ['Turning it off',
-        'Set standards.cutAllowance to 0 in data/kitchen.json and every part is cut to finished size in one pass; the estimate goes back to $11,240.70 and 170 hours. The four-edge factory trim is independent of it and costs nothing — at zero allowance the nest absorbs it entirely and the sheet count does not move.'],
+        'Set standards.cutAllowance to 0 in data/kitchen.json and every part is cut to finished size in one pass; the estimate goes back to $11,257.20 and 175 hours. The four-edge factory trim is independent of it and costs nothing — at zero allowance the nest absorbs it entirely and the sheet count does not move.'],
     ],
   },
   {
@@ -189,6 +189,48 @@ export const BUILD_NOTES = [
         'A finished end panel is glued and clamped. Where it wants mechanical help it is screwed from INSIDE the box outward, 1-1/4" into the back of the panel, which leaves 1/4" of panel the screw cannot reach. Nothing is ever driven through the face of a finished end.'],
       ['Clamp the fronts flush before you gang',
         'The box-to-box screws are what make a run read as one line. Pull the two face frames flush and clamp them there before driving anything, and put the screws behind where the hinge plates land so they disappear when the door is on.'],
+    ],
+  },
+  {
+    id: 'drawer-boxes',
+    title: 'The drawer boxes: a locking rabbet at all four corners',
+    lede: 'Specified 2026-12-28, and until then the corners of the 13 drawer boxes were the one joint in this plan nobody had named. They are a locking rabbet in its rabbet-and-dado form: a dado across the inner face of each side near its end, and the front or back rabbeted at that end down to a tongue that drops into it. Pull the drawer and the tongue bears on the lip of side left outboard of the dado. Nothing in it is new work — it is the carcass\'s 1/4" cutter height and the bottom panel\'s rabbet-until-the-tongue-drops-in, pointed at a 1/2" part.',
+    rows: [
+      ['The joint',
+        'The side runs the FULL box depth, front to back, and its front end is the front face of the box. A 1/4" x 1/4" dado crosses its inner face at each end, with the far shoulder one sheet thickness back from the end — which leaves about 1/4" of side outboard of it, and that is the lip. The front and the back are rabbeted at each end on their OUTER face, 1/4" x 1/4", leaving a 1/4" tongue standing at the inner face. The tongue fills the dado top to bottom and the lip fills the rabbet, so the front\'s show face finishes flush with the side\'s end and what you see across the front of the box is a band of side end-grain, the front, and a band of side. Same joint at the back, both ends of both parts: four identical ends per box, 52 across the kitchen.'],
+      ['Why the dado is in the side and not in the end of the front',
+        'The textbook lock rabbet goes the other way — plow a slot into the END of the drawer front, leaving two tongues, and let the long outer one wrap over the end of the side. It is the stronger-looking joint on paper and it is the wrong one here. The slot is a 1/4" cut into the end grain of a 1/2" plywood part, which is the one surface on the sheet made mostly of voids; it needs three settings rather than two; and the outer tongue it leaves is about 1/8" of ply across the grain. The rabbet-and-dado form puts every cut on a face instead of an end, reuses two setups this job already owns, and resists a pull on the front in exactly the same way — the tongue is captured on both cheeks. If you want the other version, nothing above it changes: the part sizes are identical, because the tongue reaches the same 1/4" into the mating part either way.'],
+      ['Two settings, and only one of them comes off the sheet',
+        'The dado\'s WIDTH is set by the cutter at 1/4" and the tongue is rabbeted DOWN until it drops in. That makes this the second housing on the job you do not caliper, after the cabinet bottoms — and it is why the setup is cheaper than the carcass one, where the dado has to match a sheet you measured. The dado\'s POSITION is the opposite: the lip is whatever is left over the rabbet, so the far shoulder has to be one CALIPERED sheet thickness back from the side\'s end. Set that fence off the nominal 1/2" on a 15/32" sheet and the drawer front stands 1/32" proud of the side across its whole width — on the face the five-piece front then has to bear on.'],
+      ['Mark the show face before the rabbet setup goes on the saw',
+        'The rabbet is on the OUTER face of the front and the back. Cut it on the inner face instead and the tongue ends up outboard: the box assembles with the lip pointing into the drawer, the joint no longer stands between a pull on the front and the glue, and there is no recovery — the part is 1/4" short of the material it needs on the other side. Four parts per box, all four of them rectangles of the same 1/2" maple with two usable faces, and the only thing distinguishing them is a pencil mark you have not made yet.'],
+      ['The bottom groove crosses both tongues, and that is expected',
+        'The bottom sits in a 1/4" groove 1/2" up from the bottom edge, cut in all four parts and running through. In the front and the back it crosses the tongue — and the tongue is 1/4" thick while the groove is 1/4" deep, so at each end the tongue is interrupted over the groove\'s width and what is left below it is a 1/2" ear. That is normal for any grooved drawer with this joint and it is strong enough once it is glued in its dado; it is not strong enough to lever on while you are dry-fitting corners. The side\'s groove crosses its dado at the same depth, so nothing there goes double-deep.'],
+      ['What it changed and what it did not',
+        'Only one part moved: the front and the back each grew 1/2", a tongue at each end, so a 14 1/16" box front/back is cut at 13 9/16" rather than 13 1/16". 26 parts in the kitchen. The sides, the bottoms, the box width, the box height and the box depth are all untouched — depth still equals the nominal 21" slide length exactly, and the 42 mm clearance still comes off the bay. Plywood: 33 sheets before, 33 sheets after, nothing on the estimate. Time: the drawer-box line goes from 13 hours to 18 — 0.75 for the setup, then about 0.3 a box for 4 dados, 4 rabbeted ends and a dry corner — and the job from 190 hours to 194.'],
+      ['What it is actually for',
+        'A drawer box corner takes its load from the front, every time the drawer is opened — and on these boxes the drawer FRONT screws into the box front and the pull bolts through it, so the whole of that force arrives on the one part. Butted, the path out of it is a glue line onto the 1/2" plywood edge of the side, in a box that is 31 1/4" wide at the worst of them. Housed, the path is tongue into dado, bearing on a lip with the whole side behind it, and the glue area roughly doubles into the bargain. It is the same argument the carcass housings won on: design to the mechanical half, take the glue as a bonus.'],
+    ],
+  },
+  {
+    id: 'flat-fronts',
+    title: 'Flat fronts on the top drawers, and why they are solid maple',
+    lede: 'Decided 2026-12-28. The top drawer of every stack gets a flat panel — one rectangle, no stiles, no rails, no groove — and every deeper drawer keeps the five-piece shaker front. Five flat against eight shaker, and on this kitchen position and height agree on all thirteen: the tops are 6" to 6 9/16", the deeper ones 10 9/16" and 12 1/2".',
+    rows: [
+      ['Why they are not plywood, which was the first answer',
+        'A flat front in 3/4" ply means iron-on banding on four show edges of a front you pull every day. That argument was already had and already lost, on the shelves: the maple nosing went on in December precisely because banding was wrong for "the edge you reach past every day, the edge most likely to chip". A drawer front is handled harder than a shelf edge. So the flat fronts are solid hard maple.'],
+      ['And they cost almost nothing extra, because there is no glue-up',
+        'This is the whole reason solid is affordable here. These fronts are 6" to 6 9/16" TALL. Grain runs the long way, so the across-grain dimension is that 6-odd inches — which means every one of them is a SINGLE BOARD. Rip to height, crosscut to length, mill the face. No jointing a panel, no clamping, no flattening a glue-up, and no planer, which matters because the tool list still has not got one. The usual objection to a solid slab is the glue-up, and at this height there is no glue-up to object to.'],
+      ['What it costs against ply, and against the shaker front it replaces',
+        'Hardwood flat fronts: 116 bf of maple, $870, and the estimate lands at $12,041.78. In ply instead: 107 bf, $802.50, and $11,979.46 — so the solid version is $62.32 dearer, all of it in 9 bf of maple. The number worth holding, though, is the one against what these fronts USED to be: five five-piece shaker fronts. That plan was $12,033.53. Solid flat fronts are $8.25 more than the fronts they replace and one hour less work, and they take 26 lf of edge banding off the job. Ply would have saved $54 and put that banding back.'],
+      ['The width that catches you out',
+        'A 6 9/16" front plus the 1/2" allowance on each edge is 7 9/16" of board, and a 1x8 is 7 1/4" actual. Four of the five kitchen fronts will not come out of a 1x8. That is a non-issue for the kitchen, which buys rough stock in random widths, and a real one for any S4S order — there it is 1x10 or nothing. The prototype escapes it: its front is 6", so 7" of board, and a 1x8 gives that with 1/4" to clean up two edges.'],
+      ['What a slab does to the fixing, and what it does not',
+        'The drawer-front fixing settled on 2026-12-25 — screws into the 3/4" band at the top and bottom rails, never the panel field, because the field is only 1/2" deep and the stiles are out of reach. A slab is solid 3/4" ply-free maple across its whole back, so none of that applies to it: a screw can land anywhere, and the pull bolts through solid wood rather than through a 1/4" panel. The rail-band rule is now a rule about the EIGHT shaker fronts only. Keep it written down, because the prototype no longer rehearses it.'],
+      ['What was given up with it',
+        'Two things, both on the prototype. The loose second drawer front is gone — it existed to compare 2 1/4" rails against 1 3/4" edge to edge, and a slab has no rails to compare, so the comparison answered itself by disappearing. And with no five-piece drawer front left on the piece, nothing rehearses the eight the kitchen still builds, or their rail-band fixing. That is the first thing on this job that will be done for the first time on a real cabinet, and it was accepted knowingly. One loose five-piece front, built on the door setups at the drawer-front rip width, buys it back for one trip to the rip fence.'],
+      ['An unbroken face is less forgiving than a frame',
+        'The one thing a slab is genuinely harder at. A five-piece front breaks its face into four narrow members and a recessed panel, and a mill mark or a sanding scratch dies at the next shoulder. A flat front is one 34"-long surface under gloss paint with nothing to interrupt a ripple, and raking light across a drawer bank finds every one. Sand these to a finer grit than the frames and check them under a light held low before they go to the spray room.'],
     ],
   },
   {
@@ -538,7 +580,15 @@ export function plannerGaps(kitchen, countertop, std, opts = {}) {
   }
 
   // --- The build order never mills the lumber to thickness and width.
-  const stripWidths = [...new Set(Object.values(tallies).flatMap((v) => (v.parts || []).map((p) => p.width)))].sort((a, b) => a - b);
+  // Frame members only. A flat drawer front is solid stock too and needs the
+  // same surfacing, but it is never coped — listing its width among the rip
+  // widths "before the first cope is cut" would be a sentence that is wrong
+  // about the one part it names.
+  const isFrameWidth = (p) => !/flat panel/i.test(p.part || '');
+  const stripWidths = [...new Set(Object.values(tallies)
+    .flatMap((v) => (v.parts || []).filter(isFrameWidth).map((p) => p.width)))].sort((a, b) => a - b);
+  const slabWidths = [...new Set(Object.values(tallies)
+    .flatMap((v) => (v.parts || []).filter((p) => !isFrameWidth(p)).map((p) => p.width)))].sort((a, b) => a - b);
   if (stripWidths.length) {
     const planPieces = Object.values(tallies).reduce((a, v) => a + (v.pieces || 0), 0);
     // Only unsurfaced stock needs the step. Surfaced boards arrive flat,
@@ -557,12 +607,19 @@ export function plannerGaps(kitchen, countertop, std, opts = {}) {
       : surfacedProto.length
         ? ''
         : '';
+    // Name the boards the plan actually buys, not a remembered figure: the
+    // order is chosen by planBoards and it moves when the parts move.
+    const protoBest = Object.values(opts.prototype?.boardPlans || {})
+      .map((bp) => bp.best).filter(Boolean)[0];
+    const protoOrder = protoBest
+      ? `the ${protoBest.boards} × ${protoBest.lengthFt}-ft ${protoBest.nominal}${protoBest.boards === 1 ? '' : 's'} the order buys`
+      : 'surfaced boards';
     const protoNote = !protoPieces && stripList
-      ? ` The prototype is already exempt: its frames are surfaced stock, ${stripList} of strip ripped off one 8-ft 1x8 with no milling at all — which also means it will NOT prove this step for you.`
+      ? ` The prototype is already exempt: its frames are surfaced stock, ${stripList} of strip ripped off ${protoOrder} with no milling at all — which also means it will NOT prove this step for you.`
       : '';
     gaps.push({
       severity: 'warning', scope: 'cut list', blocking: false,
-      message: `No step mills the lumber. The build order goes from the carcass straight to building the fronts, but the ${planPieces} kitchen frame parts${protoClause} have to be surfaced to a dead-consistent ${fmtIn(thick)}" and ripped to ${stripWidths.map((w) => `${fmtIn(w)}"`).join(' and ')} before the first cope is cut. A cope-and-stick set is shimmed for one stock thickness; parts that vary do not line up at the shoulder.${protoNote}`,
+      message: `No step mills the lumber. The build order goes from the carcass straight to building the fronts, but the ${planPieces} kitchen frame parts${protoClause} have to be surfaced to a dead-consistent ${fmtIn(thick)}" and ripped to ${stripWidths.map((w) => `${fmtIn(w)}"`).join(' and ')} before the first cope is cut. A cope-and-stick set is shimmed for one stock thickness; parts that vary do not line up at the shoulder.${slabWidths.length ? ` The flat drawer fronts want the same surfacing at ${slabWidths.map((w) => `${fmtIn(w)}"`).join(' and ')} wide, and they are the one solid part that never goes near the cope — but an unbroken painted face shows a milling mark the way no rail does.` : ''}${protoNote}`,
       fix: `Add it ahead of the fronts: face-joint, plane to ${fmtIn(thick)}", rip to width, crosscut about 1" long, then trim to final length. Hold ${fmtIn(thick)}" exactly — ${fmtIn(std?.baseBoxDepth ?? 23.25)}" box + ${fmtIn(thick)}" door + ${fmtIn(std?.counterOverhang ?? 1)}" overhang = ${fmtIn(finishedDepth + (std?.counterOverhang ?? 1))}", the full slab width, so 13/16" frames cost you 1/16" of front overhang and there is no wider slab to buy it back from.`,
     });
   }

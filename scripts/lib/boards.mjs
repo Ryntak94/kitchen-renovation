@@ -290,6 +290,21 @@ export function planBoards(parts, stock, std = STANDARDS, opts = {}) {
       const add = topUp.filter((t) => t.width === m.width).reduce((a, t) => a + t.adds, 0);
       return { ...m, spareLongest: m.spareLongest + add, toppedUp: add };
     }),
+    // Where each part lands on each board, for the cutting diagram.
+    cutPlan: boardCutPlan(parts, best, need, std),
+    // Widths this model is pessimistic about. Everything here is planned
+    // RIP-FIRST: a strip runs the whole length of the board, so a wide strip
+    // reserves a whole board's length even when the only part that needs it
+    // is short. A flat drawer front is exactly that part — 7" wide and 31"
+    // long on a 72" board. In the shop you crosscut first and rip the
+    // remainder narrow, which this planner cannot express, so the order it
+    // gives for a wide short part is an upper bound and not a quantity.
+    wideShort: need.filter(([w]) => best && w + (std.boardWidthReserve ?? 0) > best.actualWidth / 2)
+      .map(([w]) => ({
+        width: w,
+        longest: Math.max(0, ...parts.filter((p) => p.width === w).map((p) => p.length)),
+        inches: need.find(([x]) => x === w)[1],
+      })),
     alternatives: feasible.filter((o) => o !== best),
     cheaper: feasible.filter((o) => o.cost < best.cost),
     rejectedSingle: useCombo ? single : null,
@@ -324,4 +339,79 @@ function cheapestOffcut(margin, count, sizes, std, kerf) {
     }
   }
   return best;
+}
+
+/**
+ * Where every part actually lands on every board — the cutting diagram.
+ *
+ * planBoards answers which boards to buy and how to rip them; this answers the
+ * next question, which is what to do at the saw. It repacks the parts with the
+ * SAME first-fit-decreasing rule stripMargin scores with, so the drawing and
+ * the "room for error" figure can never disagree: if the margin says two spare
+ * rails, the diagram shows the hole they fit in.
+ *
+ * Two things the drawing has to carry that the tables cannot. The boardEndTrim
+ * comes off ONE end of every strip before any part is crosscut, so every part
+ * position on a board is measured from that trimmed end and not from the end
+ * the board arrives with. And the leftover width below the last rip is waste —
+ * drawn, because it is the board's margin for a rip that wanders and it is
+ * invisible in board feet.
+ */
+export function boardCutPlan(parts, option, need, std = STANDARDS) {
+  if (!option?.feasible || !option.rips?.length) return null;
+  const widths = need.map(([w]) => w);
+  const kerf = std.kerf;
+  const trim = std.boardEndTrim ?? 1;
+  const len = option.lengthIn;
+
+  // The collapsed rip plan back out to one entry per physical board.
+  const boards = option.rips.flatMap((r) => Array.from({ length: r.boards }, () => r.counts));
+
+  // Pack each strip width once, across all the strips of that width the order
+  // supplies, then hand the packed strips out to the boards in order.
+  const queue = widths.map((w, i) => {
+    const strips = boards.reduce((a, c) => a + (c[i] || 0), 0);
+    const pieces = parts.filter((p) => p.width === w)
+      .flatMap((p) => Array.from({ length: p.qty }, () => ({
+        part: p.part, cabinet: p.cabinet, len: p.length,
+        finLength: p.finLength, finWidth: p.finWidth,
+      })))
+      .sort((a, b) => b.len - a.len);
+    const bins = Array.from({ length: strips }, () => ({ width: w, used: 0, pieces: [] }));
+    const unplaced = [];
+    for (const piece of pieces) {
+      const bin = bins.find((b) => len - trim - b.used >= piece.len + kerf - 1e-9);
+      if (!bin) { unplaced.push(piece); continue; }
+      bin.pieces.push({ ...piece, start: r2(trim + bin.used) });
+      bin.used = r2(bin.used + piece.len + kerf);
+    }
+    for (const b of bins) b.free = r2(len - trim - b.used);
+    return { bins, unplaced };
+  });
+
+  const cursor = widths.map(() => 0);
+  const laid = boards.map((counts, bi) => {
+    const strips = [];
+    let y = 0;
+    widths.forEach((w, i) => {
+      for (let n = 0; n < (counts[i] || 0); n++) {
+        const bin = queue[i].bins[cursor[i]++];
+        strips.push({ ...(bin || { width: w, pieces: [], free: r2(len - trim) }), y: r2(y) });
+        y = r2(y + w + kerf);
+      }
+    });
+    const used = strips.length ? r2(y - kerf) : 0;
+    return { index: bi + 1, strips, usedWidth: used, spareWidth: r2(option.actualWidth - used) };
+  });
+
+  return {
+    nominal: option.nominal,
+    actualWidth: option.actualWidth,
+    boardLength: len,
+    lengthFt: option.lengthFt,
+    trim,
+    kerf,
+    boards: laid,
+    unplaced: queue.reduce((a, q) => a + q.unplaced.length, 0),
+  };
 }

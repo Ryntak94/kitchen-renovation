@@ -281,6 +281,10 @@ export function compute(kitchen) {
     kitchenDrawerCount: primary.drawerCount,
     kitchenPartCount: primary.parts.reduce((a, p) => a + p.qty, 0),
     kitchenFrontCount: primary.doorCount + primary.drawerCount,
+    // The flat/shaker split across the kitchen's drawers, so the prototype can
+    // say exactly what it does and does not rehearse.
+    kitchenSlabCount: primary.specs.reduce((a, sp) => a + sp.fronts.filter((f) => f.build === 'slab').length, 0),
+    kitchenShakerDrawerCount: primary.specs.reduce((a, sp) => a + sp.fronts.filter((f) => f.kind === 'drawer' && f.build !== 'slab').length, 0),
   });
 
   const sequence = buildSequence({

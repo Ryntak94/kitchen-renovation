@@ -18,6 +18,15 @@ export const BUILD_HOURS = {
   dadoSetup: 1.5,
   dadoPerJoint: 0.05,
   drawerBoxEach: 1.0,
+  // The locking rabbet at the four corners, modelled the way the carcass
+  // housings are: a setup once for the job and then handling. The setup is two
+  // settings calibrated together in offcuts — the dado's width and the
+  // rabbet's depth, which have to meet — and it is cheaper than the carcass
+  // one because the dado's width comes off the cutter rather than off a
+  // calipered sheet. Per box it is 4 dados and 4 rabbeted ends on small, light
+  // parts, plus a dry corner before the glue.
+  drawerJointSetup: 0.75,
+  drawerJointPerBox: 0.3,
   doorHours: {
     'hw-frame-ply-panel': 1.3,   // mill stock, cope and stick, assemble
     'all-solid-hardwood': 2.3,   // + panel glue-ups, flattening
@@ -169,11 +178,17 @@ export function hoursEstimate(cabinetCount, doorCount, drawerCount, edgeBandLf, 
   const doors = (doorCount + drawerCount) * (h.doorHours[optionKey] ?? 1.3);
   const dados = housings ? h.dadoSetup + housings * h.dadoPerJoint : 0;
   const trimming = std.cutAllowance > 0 ? partCount * h.trimPerPart : 0;
+  // Box assembly plus its corner joinery. One line, because a drawer box is
+  // one job: the locking rabbets are cut on the same four parts in the same
+  // session, and splitting them out would imply they can be scheduled apart.
+  const drawerBoxes = drawerCount
+    ? drawerCount * h.drawerBoxEach + h.drawerJointSetup + drawerCount * h.drawerJointPerBox
+    : 0;
   const total =
     cabinetCount * h.carcassPerCabinet +
     dados +
     trimming +
-    drawerCount * h.drawerBoxEach +
+    drawerBoxes +
     doors +
     edgeBandLf * h.edgeBandPerLf +
     frontSqFt * h.finishPerSqFt +
@@ -182,7 +197,7 @@ export function hoursEstimate(cabinetCount, doorCount, drawerCount, edgeBandLf, 
     carcasses: Math.round(cabinetCount * h.carcassPerCabinet),
     dados: Math.round(dados * 10) / 10,
     trimming: Math.round(trimming * 10) / 10,
-    drawerBoxes: Math.round(drawerCount * h.drawerBoxEach),
+    drawerBoxes: Math.round(drawerBoxes),
     fronts: Math.round(doors),
     edgeBanding: Math.round(edgeBandLf * h.edgeBandPerLf),
     finishing: Math.round(frontSqFt * h.finishPerSqFt),
