@@ -936,6 +936,18 @@ export const PROTOTYPE = {
       + 'The two doors differ by panel thickness only, which means they differ at the back only. '
       + 'The drawer front is a flat panel, the same slab the kitchen\'s five top drawers get — no frame, no panel, no hardwood, and no comparison left to make on it.',
   },
+  // Boards already in the shop, which the plan has to know about or it will
+  // keep printing an order that ignores them. Declared 2026-12-28.
+  //
+  // These are real boards with real lengths, not a stock type: the planner
+  // works out what they can carry between them and only prices what is left.
+  // It also gets to model the cut the purchase planner cannot — crosscutting
+  // a short wide part off one end and ripping the remainder narrow — which is
+  // the difference between the 9-footer covering this piece and not.
+  boardsOnHand: [
+    { label: '9-ft 1x8 (on hand)', nominal: '1x8', lengthIn: 108, actualWidth: 7.25 },
+    { label: '4-ft 1x4 (on hand)', nominal: '1x4', lengthIn: 48, actualWidth: 3.5 },
+  ],
   // The prototype buys its frame stock surfaced, where the kitchen does not.
   // Not a different opinion about lumber — a different order size. At roughly
   // 3 bf it falls well under the 20-50 bf minimum most yards put on a milling

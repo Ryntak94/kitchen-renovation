@@ -23,7 +23,7 @@
 import { STANDARDS, MATERIALS, DOOR_OPTIONS, PROTOTYPE } from './defaults.mjs';
 import { cabinetSpec, fivePieceParts, frontsWithFaces, groupCutList, fastenerPlan } from './cutlist.mjs';
 import { nestAll, lumberTally, isSheetMaterial, partBoardFeet, lumberWasteFactor, roughSize, roughParts } from './nest.mjs';
-import { planBoards } from './boards.mjs';
+import { planBoards, planFromStock } from './boards.mjs';
 import { planFacade } from './facade.mjs';
 import { BUILD_HOURS } from './cost.mjs';
 import { tungOilPlan } from './surfaces.mjs';
@@ -531,12 +531,34 @@ function buildSteps(cab, spec, samples, top, std, primaryOption, lumber = {}, bo
       // the board at all — everything else below is a reason to cut it a
       // particular way.
       steps.push(`Sight the board and check it for twist before you cut anything: lay it on something flat and press each corner in turn. If it rocks on opposite corners it is twisted, and twist is the one defect that does NOT shrink when you cut the board up — a twisted stile rocks on the router table, the slot wanders in depth, and the frame will not clamp flat. S4S off the rack means you pick the board, so pick it`);
-      if (canSegment) {
+      // Boards already in the shop get their own cutting order, because it is
+      // a different order: crosscut the wide short part off one end first,
+      // then rip what is left narrow. The purchase plan below cannot express
+      // that cut, which is exactly why it wanted two boards.
+      const oh = bp?.onHand;
+      if (oh?.ok) {
+        for (const bd of oh.boards) {
+          const name = bd.label.replace(/ \(on hand\)$/, '');
+          for (const bl of bd.blocks) {
+            steps.push(`Crosscut the ${name} at ${fmtIn(bl.x0 + bl.len)}" and rip that piece to ${fmtIn(bd.actualWidth >= bl.width ? bl.width : bd.actualWidth)}" for the ${bl.part.toLowerCase()} — ${fmtIn(bl.len)}" rough off a ${fmtIn(bd.lengthIn)}" board, ${fmtIn(std.boardEndTrim ?? 1)}" of it the end trim. Do this BEFORE you rip anything, because once the board is in ${fmtIn(bd.strips[0]?.width ?? 3.25)}" strips there is no wide part left in it`);
+          }
+          if (bd.strips.length) {
+            const w = [...new Set(bd.strips.map((x) => x.width))];
+            steps.push(`Rip ${bd.blocks.length ? `the remaining ${fmtIn(bd.remainder)}" of the ${name}` : `the ${name}`} into ${bd.strips.length} × ${w.map((x) => fmtIn(x)).join(' and ')}" — ${bd.strips.map((x) => `${fmtIn(x.cap)}" of ${fmtIn(x.width)}"`).join(' and ')} usable after the end trim. ${bd.spareWidth >= 0.25 ? `${fmtIn(bd.spareWidth)}" of width over, which is your margin for a rip that wanders` : 'That takes the whole width of the board'}`);
+          }
+        }
+        const tight = oh.margin.filter((m) => !m.spareLongest);
+        if (tight.length) {
+          steps.push(`Know where you have no second chance before you start: ${tight.map((m) => `${m.longestPart.toLowerCase()} at ${fmtIn(m.width)}"`).join(' and ')}. ${tight.some((m) => m.width > 5) ? 'The flat front takes the only full-width run on the rack and the rest of that board is ripped narrow the moment you cut the strips, so a mistake on it is another board. Cut it first, carefully, while the board is whole.' : 'Cut those last, when your hand is in.'}`);
+        }
+      } else if (canSegment) {
         steps.push(`Crosscut ${plan.boards === 1 ? 'the' : `each of the ${plan.boards}`} ${Math.round(plan.lengthIn / 12)}-ft ${plan.nominal}${plan.boards === 1 ? '' : 's'} into ${segs} lengths of about ${fmtIn(segLen)}" BEFORE you rip anything. Each one still carries the longest part on the board — the ${fmtIn(longestPart)}" ${(plan.margin.find((m) => m.longestLen === longestPart)?.longestPart || 'longest part').toLowerCase()} — with room to spare, and ripping a ${fmtIn(segLen)}" board is a different job from ripping a ${Math.round(plan.lengthIn / 12)}-ft one on your own`);
         steps.push(`That order is deliberate: bow and crook go as the square of the length, so a board cut to ${fmtIn(segLen)}" carries about ${Math.round((segLen / plan.lengthIn) ** 2 * 100)}% of the bow the full board had. You have no jointer, so taking it out with the crosscut saw is the only way it comes out`);
       }
 
-      steps.push(plan
+      steps.push(oh?.ok
+        ? `Bring every strip to its FINISHED width in a second pass. Every width above is a ROUGH width carrying ${fmtIn(std.cutAllowance ?? 0, 32)}" of allowance on each edge, which means the board's own surfaced edge gets ripped away and CANNOT be kept outboard on a stile — both long edges of every strip are saw-cut, and the stile's show edge is one you made`
+        : plan
         ? `Rip the frame strips off ${canSegment ? `each length` : plan.boards === 1 ? 'the' : `each of the ${plan.boards}`} ${canSegment ? '' : `${Math.round(plan.lengthIn / 12)}-ft ${plan.nominal} `}— ${plan.rips.length === 1
             ? `${plan.rips[0].label} per board`
             : plan.rips.map((r) => `${r.boards === 1 ? 'one board' : `${r.boards} boards`} ${r.label}`).join(', and ')}, ${list} of strip in total. ${allow
@@ -564,7 +586,7 @@ function buildSteps(cab, spec, samples, top, std, primaryOption, lumber = {}, bo
       if (allow) {
         steps.push(`Bring every frame part to its FINISHED length and width before anything touches the router table, and check each one against the cut list. The allowance is spent here and nowhere later: a coped rail end and a sticked stile edge are finished faces, so a rail cut ${fmtIn(allow, 32)}" long and trimmed afterwards loses its cope to the offcut. Crosscut rough, rip rough, mill to finished, THEN cope and stick — in that order, every time`);
       }
-      for (const t of bp?.topUp || []) {
+      for (const t of (oh?.ok ? [] : bp?.topUp || [])) {
         steps.push(`Rip the ${t.lengthFt}-ft ${t.nominal} entirely to ${fmtIn(t.width)}" and set it aside. It is not in the cut list — it is ${t.adds} spare ${t.part.toLowerCase()}${t.adds === 1 ? '' : 's'}, bought because the ${plan.nominal} leaves room for only ${plan.margin.find((m) => m.width === t.width)?.spareLongest ?? 1}. If you get through the ${fmtIn(t.width)}" parts clean, it goes on the offcut pile unused, which is the outcome you want`);
       }
       steps.push(`No jointing and no planing — it arrives flat, straight and at ${fmtIn(std.doorThickness)}". Caliper it anyway before the first cut: the cope-and-stick pair is shimmed for one stock thickness, and a board that came in at 11/16" ruins every shoulder on the piece`);
@@ -573,9 +595,9 @@ function buildSteps(cab, spec, samples, top, std, primaryOption, lumber = {}, bo
     // and doing them before the router table goes on the bench keeps the two
     // jobs from getting mixed up.
     for (const f of slabStepFronts) {
-      steps.push(`Make the ${f.label.toLowerCase()} — ${fmtIn(f.width)}" × ${fmtIn(f.height)}" flat panel, ${slabStock === 'hardwood' ? 'one board of solid maple' : `one piece of ${fmtIn(std.doorThickness)}" ply`}. ${slabStock === 'hardwood'
-        ? `No frame, no groove, no panel and no glue-up: rip to ${fmtIn(f.height + 2 * (std.cutAllowance ?? 0))}" rough, crosscut to ${fmtIn(f.width + 2 * (std.cutAllowance ?? 0))}" rough, then mill to the finished face size — the reveals are cut into this part and there is no frame to take them out of later. Ease the arris on all four edges`
-        : `Cut it to the finished size and band all four edges`}. It never goes near the router table`);
+      steps.push(`Mill the ${f.label.toLowerCase()} to its finished face — ${fmtIn(f.width)}" × ${fmtIn(f.height)}" out of the ${fmtIn(f.width + 2 * (std.cutAllowance ?? 0))}" × ${fmtIn(f.height + 2 * (std.cutAllowance ?? 0))}" blank. ${slabStock === 'hardwood'
+        ? 'No frame, no groove, no panel and no glue-up, and no banding either — the edges are solid and take paint as they are. Ease the arris on all four of them. The reveals are cut into this part, so there is no frame to take them out of later'
+        : 'Band all four edges, then fill and sand the seams. The reveals are cut into this part, so there is no frame to take them out of later'}. It never goes near the router table`);
       steps.push(`Sand the ${f.label.toLowerCase()} finer than the door frames and check it under a light held low across the face before it leaves the bench. A five-piece front breaks its face into narrow members and a recessed panel, so a mill mark dies at the next shoulder; this one is ${fmtIn(f.width)}" of unbroken surface under gloss paint and raking light finds everything on it`);
     }
     const frontCount = framedFronts.reduce((a, f) => a + f.count, 0);
@@ -860,9 +882,15 @@ export function planPrototype(kitchen, std = STANDARDS, materials = MATERIALS, o
     // Rough parts, not finished: a rip pattern that only yields the finished
     // strip width leaves nothing to bring back to final width, which is the
     // whole point of the allowance on a board with no jointer behind it.
-    const plan = planBoards(roughParts(allParts.filter((p) => p.material === key), std), entry.boardStock, std,
+    const rp = roughParts(allParts.filter((p) => p.material === key), std);
+    const plan = planBoards(rp, entry.boardStock, std,
       { minSpare: cfg.frameSpareParts ?? PROTOTYPE.frameSpareParts });
     if (!plan?.best) continue;
+    // What the boards already in the shop can do. Answered before the
+    // purchase question, because if they cover it the purchase question has
+    // no answer worth printing.
+    const onHandBoards = cfg.boardsOnHand ?? PROTOTYPE.boardsOnHand;
+    const onHand = onHandBoards?.length ? planFromStock(rp, onHandBoards, std) : null;
     // What the same parts would cost in the rough stock this material is the
     // surfaced counterpart of — the comparison the shopping list is making.
     const roughKey = Object.keys(materials.lumber).find((k) => materials.lumber[k].surfacedAlternative === key);
@@ -871,7 +899,7 @@ export function planPrototype(kitchen, std = STANDARDS, materials = MATERIALS, o
       ? Math.ceil(lumber[key].netBf * (1 + lumberWasteFactor(roughKey, materials, std)))
       : null;
     boardPlans[key] = {
-      key, label: entry.label, ...plan,
+      key, label: entry.label, ...plan, onHand,
       spread: money(Math.max(...plan.options.filter((o) => o.feasible).map((o) => o.cost)) - plan.best.cost),
       rough: rough ? { key: roughKey, label: rough.label, purchaseBf: roughBf, cost: money(roughBf * rough.price) } : null,
     };
@@ -895,6 +923,22 @@ export function planPrototype(kitchen, std = STANDARDS, materials = MATERIALS, o
     const entry = materials.lumber[key];
     if (!entry) continue;
     const bp = boardPlans[key];
+    // Boards already on the rack are not a purchase. If they cover this
+    // material outright the shopping list says so and prices nothing: a line
+    // for stock you own is money the plan claims you are about to spend and
+    // are not, and it is the first number anyone checks against their wallet.
+    if (bp?.onHand?.ok) {
+      lines.push({
+        category: 'Lumber', key, item: `${entry.label} — ${bp.onHand.boards.map((x) => x.label.replace(/ \(on hand\)$/, '')).join(' + ')}`,
+        qty: bp.onHand.boards.length, unit: 'board', unitPrice: 0, total: 0,
+        onHand: true,
+        newToPlan: false,
+        note: `Already in the shop — nothing to buy. ${v.netBf} bf of parts out of boards you own; `
+          + `the cheapest order that would have covered it was ${bp.best.boards} × ${Math.round(bp.best.lengthIn / 12)}-ft ${bp.best.nominal} at $${bp.total}. `
+          + `Margin left: ${bp.onHand.margin.map((m) => `${m.spareLongest || 'no'} spare ${m.longestPart.toLowerCase()} at ${fmtIn(m.width)}"`).join(', ')}`,
+      });
+      continue;
+    }
     if (bp) {
       const b = bp.best;
       const rips = b.rips.map((r) => `${r.boards === b.boards ? 'rip it' : `${r.boards} ripped`} ${r.label}`).join('; ');

@@ -168,8 +168,9 @@ tall cabinets get doors and shelves.
   carrying a 32" x 24" butcher block top, on a 48" x 54" stud wall
   built to hang it the way the kitchen hangs nineteen. Its own material list,
   cut list, sheet layouts, build order, and the numbers to take off it with a
-  tape. The hardwood gets a cutting diagram of its own: which board to ask
-  for, then every rip and every crosscut on each board in the order, including
+  tape. The hardwood gets a cutting diagram of its own: what the boards already
+  on the rack can cover before anything is bought, then every rip and every
+  crosscut on each board, including
   the end trim every position is measured from and any ripped strip that
   carries no part at all because it is the margin. It carries one side-by-side
   comparison, on the doors: panel thickness only, flat back against hollow
@@ -243,8 +244,10 @@ Build one piece before you cut nineteen cabinets. One piece, one construction
 48" x 54" freestanding stud wall to hang it on, 1/2" rock, 2x4 ledger
 ```
 
-Three sheets, 6 bf of maple as 1x8 S4S, a wall to hang it on, and
-about $645 at the till — of which roughly $432 is actually eaten by the piece;
+Three sheets, a wall to hang it on, and about $526 at the till — the maple is
+already in the shop, a 9-ft 1x8 and a 4-ft 1x4 that cover every frame part and
+the flat front between them, so the only lumber line is $0. Of that $526,
+roughly $432 is actually eaten by the piece;
 the rest is offcut the kitchen uses. 24 parts, 18.1 hours. All seven 3/4" parts
 nest on a single sheet at 61.2% yield. No sample doors in the other two
 constructions: carrying a whole sheet of door ply and a 5/4 board home for one

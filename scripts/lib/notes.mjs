@@ -609,11 +609,13 @@ export function plannerGaps(kitchen, countertop, std, opts = {}) {
         : '';
     // Name the boards the plan actually buys, not a remembered figure: the
     // order is chosen by planBoards and it moves when the parts move.
-    const protoBest = Object.values(opts.prototype?.boardPlans || {})
-      .map((bp) => bp.best).filter(Boolean)[0];
-    const protoOrder = protoBest
-      ? `the ${protoBest.boards} × ${protoBest.lengthFt}-ft ${protoBest.nominal}${protoBest.boards === 1 ? '' : 's'} the order buys`
-      : 'surfaced boards';
+    const protoPlan = Object.values(opts.prototype?.boardPlans || {})[0];
+    const protoBest = protoPlan?.best;
+    const protoOrder = protoPlan?.onHand?.ok
+      ? `the ${protoPlan.onHand.boards.map((b) => b.label.replace(/ \(on hand\)$/, '')).join(' and the ')} already in the shop`
+      : protoBest
+        ? `the ${protoBest.boards} × ${protoBest.lengthFt}-ft ${protoBest.nominal}${protoBest.boards === 1 ? '' : 's'} the order buys`
+        : 'surfaced boards';
     const protoNote = !protoPieces && stripList
       ? ` The prototype is already exempt: its frames are surfaced stock, ${stripList} of strip ripped off ${protoOrder} with no milling at all — which also means it will NOT prove this step for you.`
       : '';

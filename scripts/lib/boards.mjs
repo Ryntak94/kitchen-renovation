@@ -415,3 +415,143 @@ export function boardCutPlan(parts, option, need, std = STANDARDS) {
     unplaced: queue.reduce((a, q) => a + q.unplaced.length, 0),
   };
 }
+
+/**
+ * What the boards you ALREADY HAVE can do, and what is still missing.
+ *
+ * planBoards answers "what should I buy", which assumes you are starting from
+ * an empty rack. That is the wrong question when there are boards in the shop
+ * already, and the answer it gives is actively misleading: it will tell you to
+ * buy two 8-ft 1x8s when a 9-footer and a 1x4 you own already cover the job.
+ *
+ * It also models the one cut planBoards cannot. planBoards is RIP-FIRST — a
+ * strip runs the whole length of the board — which is right for rails and
+ * stiles and badly wrong for a short wide part like a flat drawer front: a 7"
+ * strip would reserve a whole board's length for a 31" part. Here a part whose
+ * width is more than half the board is a BLOCK: crosscut off one end, and the
+ * remainder of that same board still rips into narrow strips. That is what you
+ * would actually do at the saw, and it is the difference between needing
+ * another board and not.
+ */
+export function planFromStock(parts, boards, std = STANDARDS) {
+  if (!boards?.length) return null;
+  const kerf = std.kerf;
+  const trim = std.boardEndTrim ?? 1;
+  const reserve = std.boardWidthReserve ?? 0;
+  const widest = Math.max(...boards.map((b) => b.actualWidth));
+
+  const byWidth = new Map();
+  for (const p of parts) {
+    const list = byWidth.get(p.width) || byWidth.set(p.width, []).get(p.width);
+    for (let i = 0; i < p.qty; i++) list.push({ part: p.part, cabinet: p.cabinet, len: p.length, width: p.width, finLength: p.finLength, finWidth: p.finWidth });
+  }
+  for (const list of byWidth.values()) list.sort((a, b) => b.len - a.len);
+
+  // A part wider than half the widest board cannot share that board's width
+  // with anything, so it is crosscut as a block rather than ripped as a strip.
+  const isBlock = (w) => w + reserve > widest / 2;
+  const blockWidths = [...byWidth.keys()].filter(isBlock).sort((a, b) => b - a);
+  const stripWidths = [...byWidth.keys()].filter((w) => !isBlock(w)).sort((a, b) => b - a);
+
+  // Blocks first, longest first, onto the narrowest board that can take one —
+  // a block on the 1x4 is impossible and a block on the only wide board costs
+  // you the strips you could have ripped from that length.
+  const state = boards.map((b, i) => ({ ...b, index: i + 1, used: 0, blocks: [] }));
+  const missing = [];
+  for (const w of blockWidths) {
+    for (const piece of byWidth.get(w)) {
+      const fits = state
+        .filter((b) => b.actualWidth >= w + reserve && b.lengthIn - b.used >= piece.len + trim + kerf)
+        .sort((a, b) => (a.actualWidth - b.actualWidth) || (a.lengthIn - a.used) - (b.lengthIn - b.used));
+      if (!fits.length) { missing.push(piece); continue; }
+      const b = fits[0];
+      b.blocks.push({ ...piece, x0: r2(b.used + trim) });
+      b.used = r2(b.used + piece.len + trim + kerf);
+    }
+  }
+
+  // Whatever length is left on each board rips into strips, by the best
+  // pattern that board's remaining length can carry.
+  const supply = [];
+  for (const b of state) {
+    const left = r2(b.lengthIn - b.used);
+    b.remainder = left;
+    b.strips = [];
+    if (left <= trim + 1) continue;
+    const patterns = ripPatterns(b.actualWidth - reserve, stripWidths, kerf);
+    if (!patterns.length) continue;
+    // Most strip-inches out of this board, widest-first on ties: a board that
+    // can give two 3 1/4" strips should, because the narrow widths are where
+    // every remaining part lives.
+    const best = patterns.reduce((a, p) => {
+      const score = (q) => q.reduce((s, c, i) => s + c * (left - trim), 0);
+      return score(p) > score(a) ? p : a;
+    }, patterns[0]);
+    stripWidths.forEach((w, i) => {
+      for (let k = 0; k < best[i]; k++) {
+        const strip = { width: w, x0: r2(b.used), len: left, cap: r2(left - trim), used: 0, pieces: [], board: b.index };
+        b.strips.push(strip);
+        supply.push(strip);
+      }
+    });
+  }
+
+  // Pack the strip parts longest-first into the longest strip that takes them,
+  // which keeps the unused run in one piece instead of scattering it.
+  for (const w of stripWidths) {
+    for (const piece of byWidth.get(w)) {
+      // BEST fit, not first or worst: pack into the tightest strip the part
+      // still fits, so the slack ends up in one long run instead of spread
+      // thin across three. A spare is only a spare if a whole part fits in
+      // it, and three 13" gaps are not a spare stile.
+      const bins = supply.filter((s) => s.width === w && s.cap - s.used >= piece.len + kerf)
+        .sort((a, b) => (a.cap - a.used) - (b.cap - b.used));
+      if (!bins.length) { missing.push(piece); continue; }
+      const s = bins[0];
+      s.pieces.push({ ...piece, start: r2(s.x0 + trim + s.used) });
+      s.used = r2(s.used + piece.len + kerf);
+    }
+  }
+  for (const s of supply) s.free = r2(s.cap - s.used);
+
+  // Margin, in whole spare parts of the longest part of each width — the same
+  // unit planBoards scores a purchase in.
+  const margin = [...byWidth.keys()].sort((a, b) => b - a).map((w) => {
+    const longest = byWidth.get(w)[0];
+    const free = supply.filter((s) => s.width === w).map((s) => s.free);
+    if (isBlock(w)) {
+      // Only length that has NOT already been ripped narrow can still give a
+      // block. Once the remainder of a board is in 3 1/4" strips, there is no
+      // 7" part left in it, and counting that length as spare would be a lie
+      // in the one direction that sends you back to the yard.
+      const room = state.filter((b) => b.actualWidth >= w + reserve)
+        .map((b) => r2(b.strips.length ? 0 : b.lengthIn - b.used));
+      let spare = 0;
+      for (const r of room) spare += Math.floor(Math.max(0, r) / (longest.len + trim + kerf));
+      return { width: w, longestPart: longest.part, longestLen: longest.len, spareLongest: spare, freeInches: r2(room.reduce((a, v) => a + v, 0)) };
+    }
+    let spare = 0;
+    for (;;) {
+      const i = free.findIndex((f) => f >= longest.len + kerf - 1e-9);
+      if (i < 0) break;
+      free[i] -= longest.len + kerf;
+      spare++;
+    }
+    return { width: w, longestPart: longest.part, longestLen: longest.len, spareLongest: spare, freeInches: r2(supply.filter((s) => s.width === w).reduce((a, s) => a + s.free, 0)) };
+  });
+
+  return {
+    ok: missing.length === 0,
+    boards: state.map((b) => ({
+      index: b.index, label: b.label, nominal: b.nominal, lengthIn: b.lengthIn, actualWidth: b.actualWidth,
+      blocks: b.blocks, strips: b.strips, remainder: b.remainder,
+      spareWidth: b.strips.length
+        ? r2(b.actualWidth - (b.strips.reduce((a, s) => a + s.width, 0) + (b.strips.length - 1) * kerf))
+        : 0,
+    })),
+    missing: missing.map((m) => ({ part: m.part, len: m.len, width: m.width })),
+    margin,
+    trim,
+    kerf,
+  };
+}

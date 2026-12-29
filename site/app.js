@@ -1089,28 +1089,38 @@ const protoId = (kind, key) => `proto:${kind}:${key}`;
  * parts do not fill — which is where "room for error" physically lives.
  */
 function boardCutSvg(cp) {
-  const scale = 9.2;
   const PAD = 18;
   const HEAD = 21;          // label line above each board
   const GAP = 14;           // between boards
-  const bw = cp.boardLength * scale;
-  const bh = cp.actualWidth * scale;
-  const W = bw + PAD * 2;
-  const H = PAD * 2 + cp.boards.length * (HEAD + bh + GAP) + 14;
+  // Boards in an order are all one size; boards off your own rack are not, so
+  // every board is drawn at its own length and width and the scale comes off
+  // the longest one.
+  const lenOf = (bd) => bd.len ?? cp.boardLength;
+  const widOf = (bd) => bd.width ?? cp.actualWidth;
+  const maxLen = Math.max(...cp.boards.map(lenOf));
+  const maxWid = Math.max(...cp.boards.map(widOf));
+  const scale = Math.min(9.2, 900 / maxLen);
+  const W = maxLen * scale + PAD * 2;
+  const H = PAD * 2 + cp.boards.reduce((a, bd) => a + HEAD + widOf(bd) * scale + GAP, 0) + 14;
   const ts = cp.trim * scale;
   let b = '';
   let y0 = PAD;
 
   for (const bd of cp.boards) {
+    const bw = lenOf(bd) * scale;
+    const bh = widOf(bd) * scale;
     // "2 x 2 3/4"", not "2 3/4" + 2 3/4"" — the rip plan is a count and a
     // fence setting, and reading it as a sum is how you rip the wrong board.
     const groups = [];
     for (const st of bd.strips) {
       const last = groups[groups.length - 1];
-      if (last && last.w === st.width) last.n += 1; else groups.push({ w: st.width, n: 1 });
+      if (last && last.w === st.width && !!last.block === !!st.block) last.n += 1;
+      else groups.push({ w: st.width, n: 1, block: st.block });
     }
-    const rip = groups.map((g) => `${g.n} × ${frm(g.w)}`).join(' + ');
-    b += text(PAD, y0 + 11, `Board ${bd.index} of ${cp.boards.length} — rip ${rip}`, 10, 'start',
+    const rip = groups.map((g) => (g.block
+      ? `crosscut ${g.n === 1 ? 'a block' : `${g.n} blocks`} at full width`
+      : `rip ${g.n} × ${frm(g.w)}`)).join(', then ');
+    b += text(PAD, y0 + 11, `${bd.label || `Board ${bd.index} of ${cp.boards.length}`} — ${rip}`, 10, 'start',
               'fill="var(--text)" font-weight="600"');
     if (bd.index === 1) b += text(PAD + bw, y0 + 11, 'grain →', 9, 'end');
     const by = y0 + HEAD;
@@ -1119,7 +1129,11 @@ function boardCutSvg(cp) {
     for (const st of bd.strips) {
       const sy = by + st.y * scale;
       const sh = st.width * scale;
-      b += rect(PAD + ts, sy, bw - ts, sh, C.ply, C.plyEdge, 0.9);
+      // A strip may start partway along the board, where a block was
+      // crosscut off the end before anything was ripped.
+      const x0 = (st.x0 || 0) * scale;
+      const sl = (st.len ?? (lenOf(bd) - (st.x0 || 0))) * scale;
+      b += rect(PAD + x0 + ts, sy, sl - ts, sh, C.ply, C.plyEdge, 0.9);
       for (const pc of st.pieces) {
         const x = PAD + pc.start * scale;
         const w = pc.len * scale;
@@ -1127,9 +1141,17 @@ function boardCutSvg(cp) {
         // The part name already says "Spare" on the loose front's members, so
         // the cabinet id would only repeat it.
         const who = pc.cabinet === 'PROTO' || /^spare/i.test(pc.part) ? '' : pc.cabinet + ' ';
-        const lines = w > 92
-          ? [`${who}${pc.part}`.trim(), `${fr(pc.len)} rough → ${fr(pc.finLength)}`]
-          : w > 38 ? [fr(pc.len)] : [];
+        // Fit the label to the part, not the part to the label: a name that
+        // overruns its box reads as the neighbouring part's name.
+        const name = `${who}${pc.part}`.trim();
+        const size = `${fr(pc.len)} rough → ${fr(pc.finLength)}`;
+        const fits = (t) => t.length * 4.9 + 6 <= w;
+        // Which part it is beats what size it is — drop the finished size
+        // before dropping the name.
+        const lines = fits(name) && fits(size) ? [name, size]
+          : fits(name) && fits(fr(pc.len)) ? [name, fr(pc.len)]
+          : fits(size) ? [size]
+          : fits(fr(pc.len)) ? [fr(pc.len)] : [];
         lines.forEach((t, i) => {
           b += text(x + w / 2, sy + sh / 2 + (i - (lines.length - 1) / 2) * 9 + 3,
                     t, Math.min(8.5, sh / 2.8), 'middle', 'fill="var(--text)"');
@@ -1141,34 +1163,37 @@ function boardCutSvg(cp) {
       // as that part's size, which is the one mistake this drawing must not
       // invite.
       const last = st.pieces[st.pieces.length - 1];
-      const used = last ? last.start + last.len : cp.trim;
-      const freeW = (cp.boardLength - used) * scale;
+      const used = last ? last.start + last.len : (st.x0 || 0) + cp.trim;
+      const freeW = ((st.x0 || 0) + (st.len ?? (lenOf(bd) - (st.x0 || 0))) - used) * scale;
       const label = st.pieces.length ? `${fr(st.free)} free` : `SPARE STRIP — ${fr(st.free)} free`;
-      if (freeW > label.length * 5.2) {
-        b += text(PAD + bw - 4, sy + sh / 2 + 3, label, 8, 'end', 'fill="var(--text-faint)"');
+      if (freeW > label.length * 5.2 && !st.block) {
+        b += text(PAD + x0 + sl - 4, sy + sh / 2 + 3, label, 8, 'end', 'fill="var(--text-faint)"');
       }
+      // The trim off the end of THIS strip, before any part is crosscut.
+      // Drawn per strip rather than per board, because a strip that starts
+      // partway along has its own fresh end to true up.
+      b += rect(PAD + x0, sy, ts, sh, C.accent, 'none', 0);
+      b += line(PAD + x0 + ts, sy, PAD + x0 + ts, sy + sh, C.accent, 1, '5 3');
     }
-
-    // The trim off one end, before any part is crosscut, drawn OVER the strips
-    // because every start position on this board is measured from the dashed
-    // line and not from the end the board arrives with.
-    b += rect(PAD, by, ts, bh, C.accent, 'none', 0);
-    b += line(PAD + ts, by, PAD + ts, by + bh, C.accent, 1, '5 3');
 
     // Leftover width under the last rip: the board's own margin for a rip that
     // wanders or a board that comes in narrow. Not a part, and not firewood
     // either until you cut it off.
-    if (bd.spareWidth > 0.2) {
+    // Leftover width applies only where the board was actually ripped — under
+    // a crosscut block the full width is in use.
+    if (bd.spareWidth > 0.2 && bd.usedWidth) {
+      const ripped = bd.strips.filter((st) => !st.block);
+      const rx = PAD + Math.min(...ripped.map((st) => st.x0 || 0)) * scale;
       const wy = by + bd.usedWidth * scale;
       const wh = bd.spareWidth * scale;
-      b += line(PAD, wy, PAD + bw, wy, C.dim, 0.8, '4 3');
-      if (wh > 9) b += text(PAD + bw / 2, wy + wh / 2 + 3, `${fr(bd.spareWidth)} of width over — margin, not a part`, 8, 'middle', 'fill="var(--text-faint)"');
+      b += line(rx, wy, PAD + bw, wy, C.dim, 0.8, '4 3');
+      if (wh > 9) b += text((rx + PAD + bw) / 2, wy + wh / 2 + 3, `${fr(bd.spareWidth)} of width over — margin, not a part`, 8, 'middle', 'fill="var(--text-faint)"');
     }
     y0 = by + bh + GAP;
   }
 
   const caption = [
-    `${cp.boards.length} × ${cp.lengthFt}-ft ${cp.nominal} at ${frm(cp.actualWidth)} actual. `
+    (cp.caption || `${cp.boards.length} × ${cp.lengthFt}-ft ${cp.nominal} at ${frm(cp.actualWidth)} actual. `)
       + `${frm(cp.trim)} off one end of every strip first — positions above are measured from the dashed line.`,
     `${frm(cp.kerf)} kerf. Sizes are ROUGH: mill to finished on BOTH axes before you cope — a coped end cannot be trimmed after.`,
   ];
@@ -1943,6 +1968,50 @@ addTab('prototype', 'Prototype', () => {
       ${bp.rejectedSingle ? `<div class="fix">${bp.rejectedSingle.boards} × ${bp.rejectedSingle.lengthFt}-ft
         ${esc(bp.rejectedSingle.nominal)} is the one-board route to the same ${bp.minSpare} spare on every width, at
         ${usd2(bp.rejectedSingle.cost)} against ${usd2(bp.total)}.</div>` : ''}</div>`;
+    /* ---- what the boards already in the shop can do ---- */
+    if (bp.onHand) {
+      const oh = bp.onHand;
+      // Shape the stock plan into what boardCutSvg draws: a block is a strip
+      // the width of the board that starts where the crosscut lands.
+      const kerf = K.standards.kerf;
+      const cp = {
+        caption: `${oh.boards.map((b) => esc(b.label)).join(' and ')}, drawn at their own sizes. `,
+        trim: oh.trim, kerf: oh.kerf,
+        boards: oh.boards.map((b, i) => {
+          const strips = [];
+          let y = 0;
+          for (const bl of b.blocks) {
+            strips.push({ width: b.actualWidth, y: 0, x0: bl.x0 - oh.trim, len: bl.len + oh.trim, block: true,
+                          pieces: [{ ...bl, start: bl.x0 }], free: 0 });
+          }
+          for (const st of b.strips) {
+            strips.push({ ...st, y });
+            y += st.width + kerf;
+          }
+          const ripped = b.strips.length;
+          return { index: i + 1, label: b.label, len: b.lengthIn, width: b.actualWidth, strips,
+                   usedWidth: ripped ? y - kerf : 0, spareWidth: b.spareWidth };
+        }),
+      };
+      const short = oh.margin.filter((m) => !m.spareLongest);
+      h += `<h3 id="proto-onhand">What you already have</h3>
+        <p class="lede">Two boards are in the shop already, so the purchase question below is only about what they
+        cannot cover. This plan crosscuts before it rips, which the buying planner cannot — a part wider than half
+        the board comes off one end as a block and the rest of that same board still rips narrow.</p>
+        <div class="msg ${oh.ok ? 'ok' : 'warning'}"><span class="scope">${oh.ok ? 'it covers the piece' : 'still short'}</span>
+        ${oh.ok
+          ? `<strong>Nothing to buy.</strong> ${oh.boards.map((b) => esc(b.label)).join(' and ')} carry every frame part
+             and the flat front between them.`
+          : `<strong>Short ${plural(oh.missing.length, 'part')}:</strong> ${oh.missing.map((m) => `${esc(m.part)} at ${frm(m.len)}`).join(', ')}.`}
+        <br><br>Margin, in whole spare parts: ${oh.margin.map((m) => `${m.spareLongest || '<strong>none</strong>'}
+          ${esc(m.longestPart.toLowerCase())} at ${frm(m.width)}`).join(', ')}.
+        ${short.length ? `<div class="fix">No second chance at the
+          ${short.map((m) => esc(m.longestPart.toLowerCase())).join(' or the ')}. ${short.some((m) => m.width > 5)
+            ? 'The flat front uses the only wide run on the rack — the rest of that board is ripped narrow the moment you cut the strips, so botching it means another board.'
+            : 'Cut those last, when your hand is in.'}</div>` : ''}</div>
+        <div class="drawing">${boardCutSvg(cp)}</div>`;
+    }
+
     if ((bp.wideShort || []).length) {
       const ws = bp.wideShort;
       h += `<div class="msg warning"><span class="scope">this order is an upper bound</span>

@@ -31,4 +31,13 @@ Watch out: 6 9/16" + the 1" cut allowance is 7 9/16" of board, past a 1x8's
 7 1/4". Irrelevant for the kitchen's rough random-width stock, decisive for
 any S4S order.
 
+**Boards on hand, declared 2026-12-28** (`PROTOTYPE.boardsOnHand`): Ryan owns
+a 9-ft 1x8 and a 4-ft 1x4 and had to tell me twice, because the planner kept
+printing "buy 2 x 8-ft 1x8". `planFromStock()` now answers what the rack
+covers before anything is priced, and it models the cut the purchase planner
+cannot: a part wider than half the board is CROSSCUT off one end as a block,
+and the remainder of that same board still rips narrow. Those two boards
+cover the whole prototype — lumber line $0, first trip $645 -> $526 — with
+1 spare door stile and NO spare flat front.
+
 Related: [[drawer-box-corner-joint]], [[ryan-reaches-for-existing-shop-idioms]].
