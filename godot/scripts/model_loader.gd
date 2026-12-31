@@ -25,6 +25,21 @@ var _http: HTTPRequest = null
 func _ready() -> void:
 	if OS.has_feature("web"):
 		_http = HTTPRequest.new()
+		# accept_gzip OFF, and this is not a tuning choice.
+		#
+		# Left on, HTTPRequest advertises gzip, GitHub Pages obliges for the
+		# JSON and the GLBs, and Godot then fails to inflate what comes back:
+		#
+		#   ERROR: Condition "err != 0 && err != 1" is true. Returning: FAILED
+		#      at: _process (core/io/stream_peer_gzip.cpp:118)
+		#
+		# The body arrives empty, the index parses to nothing, and the viewer
+		# comes up with an empty picker and no idea why. Asking for identity
+		# costs bandwidth on a 50 KB model and buys a build that works on a
+		# host that compresses -- which every real host does. It is also why
+		# this never showed up locally: scripts/serve.mjs compresses nothing,
+		# so the same export works on localhost and fails on Pages.
+		_http.accept_gzip = false
 		add_child(_http)
 		_base = _web_base()
 	else:
