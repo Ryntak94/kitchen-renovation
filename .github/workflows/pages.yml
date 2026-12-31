@@ -13,6 +13,12 @@ name: Pages
 on:
   push:
     branches: [main]
+  # Build and export on a PR too, so the Godot install and the export are
+  # exercised BEFORE a merge rather than for the first time by one. The deploy
+  # job below is gated off for pull requests -- a PR proves the build, it does
+  # not publish it.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -20,8 +26,10 @@ permissions:
   pages: write
   id-token: write
 
+# Per ref, not one global group: a PR build must never cancel a main deploy
+# that is already running.
 concurrency:
-  group: pages
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -88,6 +96,7 @@ jobs:
 
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
