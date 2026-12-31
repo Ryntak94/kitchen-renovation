@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kitchen plan — 3D viewer</title>
+  <meta name="description" content="Spin the parts, cabinets and joints of the kitchen plan.">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body class="viewer-body">
+  <header class="v-top">
+    <div>
+      <strong>3D viewer</strong>
+      <span class="v-sub" id="v-subtitle"></span>
+    </div>
+    <div class="v-top-right">
+      <a class="btn" href="index.html">← Plan</a>
+      <button class="btn" id="v-theme">Theme</button>
+    </div>
+  </header>
+
+  <div class="v-grid">
+    <aside class="v-side">
+      <label class="v-label" for="v-model">Model</label>
+      <select id="v-model"></select>
+      <div class="v-row">
+        <button class="btn" id="v-prev">‹ Prev</button>
+        <button class="btn" id="v-next">Next ›</button>
+      </div>
+      <p class="v-note" id="v-model-note"></p>
+
+      <h3 class="v-h">Parts</h3>
+      <div class="v-row">
+        <button class="btn" id="v-all">Show all</button>
+        <button class="btn" id="v-isolate">Isolate</button>
+      </div>
+      <ul class="v-parts" id="v-parts"></ul>
+    </aside>
+
+    <main class="v-stage">
+      <canvas id="v-canvas"></canvas>
+      <div class="v-hud" id="v-hud"></div>
+      <div class="v-hint">Drag to spin · shift-drag to pan · wheel to zoom · 1–8 corners · F K L R T U faces</div>
+    </main>
+
+    <aside class="v-side v-right">
+      <h3 class="v-h">Eight corners</h3>
+      <div class="v-views" id="v-corners"></div>
+      <h3 class="v-h">Six faces</h3>
+      <div class="v-views v-faces" id="v-faces"></div>
+
+      <h3 class="v-h">Controls</h3>
+      <label class="v-label" for="v-explode">Exploded <span id="v-explode-val"></span></label>
+      <input type="range" id="v-explode" min="0" max="100" value="0">
+      <label class="v-label" for="v-zoom">Zoom</label>
+      <input type="range" id="v-zoom" min="40" max="400" value="100">
+      <div class="v-row">
+        <button class="btn" id="v-fit">Fit</button>
+        <button class="btn" id="v-persp">Perspective: off</button>
+      </div>
+      <div class="v-row">
+        <button class="btn" id="v-lines">Edges: on</button>
+        <button class="btn" id="v-png">Save PNG</button>
+      </div>
+
+      <h3 class="v-h">Selected part</h3>
+      <p class="v-note" id="v-part-note">Click a part in the list.</p>
+    </aside>
+  </div>
+
+  <script src="data.js"></script>
+  <script type="module" src="viewer.js"></script>
+</body>
+</html>

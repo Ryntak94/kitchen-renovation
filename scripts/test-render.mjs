@@ -100,23 +100,62 @@ if (!linkCount) console.log('  --  no issue links to check');
 
 // --- hash parsing round-trips -------------------------------------------
 const hashCases = [
-  ['', 'overview', null],
-  ['#cabinets', 'cabinets', null],
-  ['#cabinets/cab-B1', 'cabinets', 'cab-B1'],
-  ['#elevations/wall-W2', 'elevations', 'wall-W2'],
-  ['#prototype/proto-checks', 'prototype', 'proto-checks'],
+  ['', 'overview', null, null],
+  ['#cabinets', 'cabinets', null, null],
+  ['#cabinets/cab-B1', 'cabinets', null, 'cab-B1'],
+  ['#elevations/wall-W2', 'elevations', null, 'wall-W2'],
+  // Written before the prototype was split: the anchor has to find its sub.
+  ['#prototype/proto-checks', 'prototype', 'build', 'proto-checks'],
+  ['#prototype/proto-boards', 'prototype', 'material', 'proto-boards'],
+  ['#prototype', 'prototype', null, null],
+  ['#prototype/material', 'prototype', 'material', null],
+  ['#prototype/material/proto-onhand', 'prototype', 'material', 'proto-onhand'],
 ];
 let hashFailures = 0;
-for (const [hash, wantTab, wantAnchor] of hashCases) {
+for (const [hash, wantTab, wantSub, wantAnchor] of hashCases) {
   ctx.location.hash = hash;
   const got = vm.runInContext('parseHash()', ctx);
-  if (got.tab !== wantTab || (got.anchor ?? null) !== wantAnchor) {
+  if (got.tab !== wantTab || (got.sub ?? null) !== wantSub || (got.anchor ?? null) !== wantAnchor) {
     hashFailures++;
-    console.log(`  FAIL hash "${hash}" -> ${JSON.stringify(got)}, wanted {tab:"${wantTab}",anchor:${JSON.stringify(wantAnchor)}}`);
+    console.log(`  FAIL hash "${hash}" -> ${JSON.stringify(got)}, wanted {tab:"${wantTab}",sub:${JSON.stringify(wantSub)},anchor:${JSON.stringify(wantAnchor)}}`);
   }
 }
 if (!hashFailures) console.log(`  ok  ${hashCases.length} hash routes parse correctly`);
 ctx.location.hash = '';
 
+// --- every sub-tab renders, and owns the anchors it claims ----------------
+// A claimed anchor the sub does not render is only a bug if the tab renders it
+// somewhere — then the router would send that deep link to the wrong sub. If
+// nobody renders it, the section is simply switched off in this data (sample
+// doors, the facade), and the claim is waiting for data that turns it back on.
+let subFailures = 0;
+let subCount = 0;
+for (const tabId of names) {
+  const subs = vm.runInContext(
+    `(TABS.find(t => t.id === ${JSON.stringify(tabId)}).subs?.() ?? []).map(s => ({ id: s.id, label: s.label, anchors: s.anchors || [] }))`, ctx);
+  for (const [i, s] of subs.entries()) {
+    subCount++;
+    let html;
+    try {
+      html = vm.runInContext(`TABS.find(t => t.id === ${JSON.stringify(tabId)}).subs()[${i}].render()`, ctx);
+      if (typeof html !== 'string' || html.length < 50) throw new Error(`produced ${html?.length ?? 0} chars`);
+    } catch (e) {
+      subFailures++;
+      console.log(`  FAIL ${tabId}/${s.id} : ${e.message}`);
+      continue;
+    }
+    const absent = s.anchors.filter((a) => !html.includes(`id="${a}"`));
+    const stolen = absent.filter((a) => renderTab(tabId)?.includes(`id="${a}"`));
+    if (stolen.length) {
+      subFailures++;
+      console.log(`  FAIL ${tabId}/${s.id} : claims ${stolen.map((a) => `"${a}"`).join(', ')}, but another sub renders ${stolen.length === 1 ? 'it' : 'them'}`);
+      continue;
+    }
+    const off = absent.length ? ` ${absent.length} off` : '';
+    console.log(`  ok  ${(tabId + '/' + s.id).padEnd(24)} ${String(Math.round(html.length / 1024) + ' KB').padStart(7)}  ${s.anchors.length - absent.length} anchors${off}`);
+  }
+}
+if (subCount && !subFailures) console.log(`  ok  ${subCount} sub-tabs render and own their anchors`);
+
 console.log(`\n${names.length - failures}/${names.length} tabs rendered, ${Math.round(totalBytes / 1024)} KB total`);
-process.exit(failures + linkFailures + hashFailures ? 1 : 0);
+process.exit(failures + linkFailures + hashFailures + subFailures ? 1 : 0);

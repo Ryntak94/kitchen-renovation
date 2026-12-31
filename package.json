@@ -11,6 +11,8 @@
     "build": "node scripts/build.mjs",
     "serve": "node scripts/serve.mjs",
     "test": "node scripts/test-render.mjs",
-    "check": "node scripts/validate.mjs && node scripts/build.mjs && node scripts/test-render.mjs"
+    "check": "node scripts/validate.mjs && node scripts/build.mjs && node scripts/test-render.mjs && node scripts/test-3d.mjs",
+    "view3d": "node scripts/render3d.mjs",
+    "test:3d": "node scripts/test-3d.mjs"
   }
 }

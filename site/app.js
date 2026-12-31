@@ -592,6 +592,32 @@ function tiles(items) {
 const TABS = [];
 const addTab = (id, label, render, badge) => TABS.push({ id, label, render, badge });
 
+/**
+ * A tab whose body is split into sub-tabs. The sidebar entry stays one tab —
+ * the strip lives inside the panel.
+ *
+ *   header()  rendered above the strip, so it shows on every sub-tab
+ *   subs      [{ id, label, anchors, render, when }]. `anchors` lists the ids
+ *             that sub owns, which is how an old deep link that predates the
+ *             split (#prototype/proto-checks) still lands on the right one.
+ *             `when` drops a sub when its section has nothing to say.
+ *   render()  the whole tab, every live sub concatenated. That is what print
+ *             and scripts/test-render.mjs use — neither of them can click.
+ */
+function addTabbed(id, label, header, subs, badge) {
+  const live = () => subs.filter((s) => !s.when || s.when());
+  TABS.push({ id, label, badge, header, subs: live,
+              render: () => header() + live().map((s) => s.render()).join('') });
+}
+
+/** The sub-tab strip. One sub is not a choice, so it draws nothing. */
+function subNav(subs, active) {
+  if (subs.length < 2) return '';
+  return `<nav class="subnav no-print" role="tablist">${subs.map((s) =>
+    `<button role="tab" data-sub="${esc(s.id)}" aria-selected="${s === active}">${esc(s.label)}</button>`
+  ).join('')}</nav>`;
+}
+
 /* --- Overview --- */
 addTab('overview', 'Overview', () => {
   const t = K.totals, c = K.construction;
@@ -1580,24 +1606,50 @@ addTab('sourcing', 'Sourcing', () => {
   return h;
 });
 
-addTab('prototype', 'Prototype', () => {
+/* --- Prototype --- */
+
+/**
+ * Everything the prototype's sub-tabs share. Rebuilt per sub-tab render —
+ * it is arithmetic over data already in memory, so no sub-tab has to be
+ * handed what another one worked out.
+ */
+function protoCtx() {
   const p = K.prototype;
-  if (!p) {
-    return `<h1>Prototype</h1><div class="msg info">No prototype is planned. Set
-      <code>"prototype": { "enabled": true }</code> in <code>data/kitchen.json</code> and rebuild.</div>`;
-  }
-  const t = p.top;
-  const sheetCount = Object.values(p.nesting).reduce((a, n) => a + n.stats.sheetCount, 0);
+  if (!p) return null;
+
+  const vs = p.doorVariants || [];
   // Lines the kitchen's own shopping list does not contain. With sample doors
   // switched off these are stock the prototype buys differently, not extras.
   const newSpend = p.newToPlan.reduce((a, l) => a + l.total, 0);
-  const samplesOnly = p.samples.length ? newSpend : 0;
+  return {
+    p, vs,
+    t: p.top,
+    pair: vs.length === 2,
+    sheetCount: Object.values(p.nesting).reduce((a, n) => a + n.stats.sheetCount, 0),
+    newSpend,
+    samplesOnly: p.samples.length ? newSpend : 0,
+  };
+}
 
-  const vs = p.doorVariants || [];
-  const pair = vs.length === 2;
+/** Shown above the sub-tab strip, on every sub-tab: what the piece is, in a line. */
+function protoHeader() {
+  const c = protoCtx();
+  if (!c) {
+    return `<h1>Prototype</h1><div class="msg info">No prototype is planned. Set
+      <code>"prototype": { "enabled": true }</code> in <code>data/kitchen.json</code> and rebuild.</div>`;
+  }
+  const { p } = c;
+  return `<h1>Prototype</h1>
+    <p class="lede">${p.hours.total} shop hours and ${usd(p.purchaseTotal)} of material, spent before anything in
+    the kitchen is cut. The sections below: what the piece is, what to buy, what to cut, and
+    ${plural(p.checks.length, 'measurement')} to take off it at the bench.</p>`;
+}
 
-  let h = `<h1>Prototype</h1>
-    <p class="lede">One test piece, built before any of the kitchen is cut: a ${frm(p.cabinet.box.width)} base
+function protoPiece() {
+  const { p, t, vs, pair, sheetCount, samplesOnly } = protoCtx();
+  let h = '';
+
+  h += `<p class="lede">One test piece, built before any of the kitchen is cut: a ${frm(p.cabinet.box.width)} base
     with a pair of doors under a side-by-side pair of drawers, carrying its own ${frm(t.length)} × ${frm(t.width)} butcher
     block top${p.facade ? ', on a stud wall built to hang it the way the kitchen hangs nineteen' : ''}.
     Fronts are ${esc(p.primaryOptionLabel.toLowerCase())} — maple plywood in the box, maple hardwood in the frames.
@@ -1653,6 +1705,12 @@ addTab('prototype', 'Prototype', () => {
     <p class="faint">The spec lives in <code>scripts/lib/defaults.mjs</code> under <code>PROTOTYPE</code> — change the width,
     the top, or the front there and everything on this tab follows.</p></div>`;
   h += `</div>`;
+  return h;
+}
+
+function protoScrews() {
+  const { p } = protoCtx();
+  let h = '';
 
   /* ---- where every screw goes ---- */
   // p.fasteners is this piece alone, not the kitchen — it was already being
@@ -1701,6 +1759,12 @@ addTab('prototype', 'Prototype', () => {
       { h: 'Head covered by', get: (r) => esc(r.hidden) },
     ], fp.rows);
   }
+  return h;
+}
+
+function protoFacade() {
+  const { p } = protoCtx();
+  let h = '';
 
   /* ---- the wall to hang it on ---- */
   if (p.facade) {
@@ -1775,6 +1839,12 @@ addTab('prototype', 'Prototype', () => {
         <a class="jump" href="#backsplash">sub</a> quotes it.</div>`;
     }
   }
+  return h;
+}
+
+function protoDoors() {
+  const { p, vs, pair } = protoCtx();
+  let h = '';
 
   /* ---- the two doors ---- */
   if (pair) {
@@ -1828,6 +1898,43 @@ addTab('prototype', 'Prototype', () => {
       cut the front and you have built the door upside down.</div></div>`;
   }
 
+  /* ---- the three doors ---- */
+  if (p.samples.length) {
+    const sf = p.samples[0].front;
+    const rows = [
+      { key: p.primaryOption, label: p.primaryOptionLabel, own: true },
+      ...p.samples.map((s) => ({ key: s.key, label: s.label, hours: s.hours, value: s.materialValue, geometry: s.geometry, id: s.id })),
+    ];
+    h += `<h2 id="proto-samples">The three doors, in the hand</h2>
+      <p class="lede">Every sample is the same ${frm(sf.width)} × ${frm(sf.height)} door as the prototype's own, so they hang in the
+      same opening and you are comparing construction and nothing else. Finish them the way the kitchen will actually be
+      finished — an unfinished sample tells you nothing about this decision.</p>`;
+    h += tableHtml([
+      { h: 'Construction', get: (r) => `<strong>${esc(r.label)}</strong>` },
+      { h: 'Built as', get: (r) => r.own
+        ? `<span class="pill ok">the prototype's own fronts</span>`
+        : `<span class="pill">${esc(r.id)}</span> sample door` },
+      { h: 'Panel', n: true, get: (r) => r.geometry ? `${frm(r.geometry.panelW)} × ${frm(r.geometry.panelH)}` : '—' },
+      { h: 'Hours each', n: true, get: (r) => r.hours == null ? '—' : r.hours },
+      { h: 'Material in the sample', n: true, get: (r) => r.value == null ? '—' : usd2(r.value) },
+      { h: 'If it wins, the kitchen costs', n: true, get: (r) => {
+        const c = K.comparison.find((x) => x.key === r.key);
+        return c ? usd(c.total) : '—';
+      } },
+      { h: 'Finishes it allows', get: (r) => {
+        const c = K.comparison.find((x) => x.key === r.key);
+        return c ? c.finishCompatible.map((f) => `<span class="pill">${esc(f)}</span>`).join(' ') : '';
+      } },
+    ], rows);
+    h += `<p class="faint">Full pros, cons and cost breakdown for each: <a class="jump" href="#decisions">Decisions</a></p>`;
+  }
+  return h;
+}
+
+function protoTop() {
+  const { t } = protoCtx();
+  let h = '';
+
   /* ---- the top ---- */
   h += `<h2 id="proto-top">The butcher block top</h2>`;
   h += `<div class="grid2">`;
@@ -1869,37 +1976,12 @@ addTab('prototype', 'Prototype', () => {
     before ${K.countertop.geometry.netTopSqFt} sq ft of counter is riding on it. Full schedule on the
     <a class="jump" href="#countertop">Countertop</a> tab.</p></div>`;
   h += `</div>`;
+  return h;
+}
 
-  /* ---- the three doors ---- */
-  if (p.samples.length) {
-    const sf = p.samples[0].front;
-    const rows = [
-      { key: p.primaryOption, label: p.primaryOptionLabel, own: true },
-      ...p.samples.map((s) => ({ key: s.key, label: s.label, hours: s.hours, value: s.materialValue, geometry: s.geometry, id: s.id })),
-    ];
-    h += `<h2 id="proto-samples">The three doors, in the hand</h2>
-      <p class="lede">Every sample is the same ${frm(sf.width)} × ${frm(sf.height)} door as the prototype's own, so they hang in the
-      same opening and you are comparing construction and nothing else. Finish them the way the kitchen will actually be
-      finished — an unfinished sample tells you nothing about this decision.</p>`;
-    h += tableHtml([
-      { h: 'Construction', get: (r) => `<strong>${esc(r.label)}</strong>` },
-      { h: 'Built as', get: (r) => r.own
-        ? `<span class="pill ok">the prototype's own fronts</span>`
-        : `<span class="pill">${esc(r.id)}</span> sample door` },
-      { h: 'Panel', n: true, get: (r) => r.geometry ? `${frm(r.geometry.panelW)} × ${frm(r.geometry.panelH)}` : '—' },
-      { h: 'Hours each', n: true, get: (r) => r.hours == null ? '—' : r.hours },
-      { h: 'Material in the sample', n: true, get: (r) => r.value == null ? '—' : usd2(r.value) },
-      { h: 'If it wins, the kitchen costs', n: true, get: (r) => {
-        const c = K.comparison.find((x) => x.key === r.key);
-        return c ? usd(c.total) : '—';
-      } },
-      { h: 'Finishes it allows', get: (r) => {
-        const c = K.comparison.find((x) => x.key === r.key);
-        return c ? c.finishCompatible.map((f) => `<span class="pill">${esc(f)}</span>`).join(' ') : '';
-      } },
-    ], rows);
-    h += `<p class="faint">Full pros, cons and cost breakdown for each: <a class="jump" href="#decisions">Decisions</a></p>`;
-  }
+function protoMaterial() {
+  const { p, vs, newSpend, samplesOnly } = protoCtx();
+  let h = '';
 
   /* ---- material ---- */
   h += `<h2 id="proto-material">Material list</h2>
@@ -2096,6 +2178,12 @@ addTab('prototype', 'Prototype', () => {
       ${usd2(rough.cost)} for the same parts in ${esc(rough.label.toLowerCase())} at ${rough.purchaseBf} bf — the
       ${usd2(newSpend - rough.cost)} difference is the price of not owning a jointer for one weekend.` : ''}</span></div>`;
   }
+  return h;
+}
+
+function protoCutList() {
+  const { p } = protoCtx();
+  let h = '';
 
   /* ---- cut list ---- */
   const pAllow = K.standards.cutAllowance || 0;
@@ -2148,6 +2236,12 @@ addTab('prototype', 'Prototype', () => {
       h += `<div class="drawing">${sheetSvg(sheet, `${n.label} — prototype sheet ${sheet.index} of ${n.stats.sheetCount}`)}</div>`;
     }
   }
+  return h;
+}
+
+function protoBuild() {
+  const { p } = protoCtx();
+  let h = '';
 
   /* ---- build order ---- */
   h += `<h2 id="proto-steps">Build order</h2><div class="card">`;
@@ -2206,7 +2300,21 @@ addTab('prototype', 'Prototype', () => {
     then set <code>chosen</code> for <code>door-construction</code> in <code>data/kitchen.json</code> and rebuild. Every cut list,
     sheet count and cost on this site follows the choice.</p></div>`;
   return h;
-});
+}
+
+addTabbed('prototype', 'Prototype', protoHeader, [
+  { id: 'piece',    label: 'The piece',    anchors: ['proto-piece'], render: protoPiece },
+  { id: 'screws',   label: 'Housings & screws', anchors: ['proto-screws'], render: protoScrews,
+    when: () => !!K.prototype?.fasteners?.rows?.length },
+  { id: 'facade',   label: 'The wall',     anchors: ['proto-facade', 'proto-facade-cutlist'], render: protoFacade,
+    when: () => !!K.prototype?.facade },
+  { id: 'doors',    label: 'The doors',    anchors: ['proto-doors', 'proto-samples'], render: protoDoors,
+    when: () => (K.prototype?.doorVariants || []).length === 2 || !!K.prototype?.samples?.length },
+  { id: 'top',      label: 'The top',      anchors: ['proto-top'], render: protoTop },
+  { id: 'material', label: 'Material',     anchors: ['proto-material', 'proto-boards', 'proto-onhand', 'proto-board-cuts'], render: protoMaterial },
+  { id: 'cutlist',  label: 'Cut list',     anchors: ['proto-cutlist', 'proto-sheets'], render: protoCutList },
+  { id: 'build',    label: 'Build & checks', anchors: ['proto-steps', 'proto-checks', 'proto-decides'], render: protoBuild },
+]);
 
 /* --- Decisions --- */
 addTab('decisions', 'Decisions', () => {
@@ -2382,6 +2490,7 @@ addTab('issues', 'Issues', () => {
 /* -------------------------------------------------------------- bootstrap */
 
 let rendered = null;
+let renderedSub = null;
 
 /** Scroll an anchor into view and flash it so the eye catches it. */
 function goToAnchor(id) {
@@ -2395,16 +2504,45 @@ function goToAnchor(id) {
   return true;
 }
 
-function render(tabId, anchor) {
+/** Scroll a horizontal strip so its selected button is visible. No-op when it fits. */
+function showInStrip(strip, sel) {
+  const on = strip && strip.querySelector('button' + sel);
+  if (!on || !strip.scrollWidth || strip.scrollWidth <= strip.clientWidth) return;
+  const pad = 16;
+  if (on.offsetLeft < strip.scrollLeft + pad) strip.scrollLeft = Math.max(0, on.offsetLeft - pad);
+  else if (on.offsetLeft + on.offsetWidth > strip.scrollLeft + strip.clientWidth - pad) {
+    strip.scrollLeft = on.offsetLeft + on.offsetWidth - strip.clientWidth + pad;
+  }
+}
+
+function render(tabId, sub, anchor) {
   const tab = TABS.find((t) => t.id === tabId) || TABS[0];
   document.querySelectorAll('nav.side button[data-tab]').forEach((b) => {
     b.setAttribute('aria-current', String(b.dataset.tab === tab.id));
   });
+  let body, active = null;
+  if (tab.subs) {
+    const subs = tab.subs();
+    active = subs.find((s) => s.id === sub) || subs[0] || null;
+    body = tab.header() + subNav(subs, active) + (active ? active.render() : '');
+  } else {
+    body = tab.render();
+  }
   const host = document.getElementById('panels');
-  host.innerHTML = `<section class="panel active" id="panel-${tab.id}">${tab.render()}</section>`;
+  host.innerHTML = `<section class="panel active" id="panel-${tab.id}">${body}</section>`;
   rendered = tab.id;
+  renderedSub = active?.id || null;
   wire();
-  location.hash = anchor ? `${tab.id}/${anchor}` : tab.id;
+  host.querySelectorAll('nav.subnav button[data-sub]').forEach((b) => {
+    b.onclick = () => render(tab.id, b.dataset.sub);
+  });
+  // Both strips scroll sideways on a phone, and the selected one is routinely
+  // past the right edge — on a deep link it is the thing you came for and you
+  // would never know it was selected. Nudge it into view horizontally only;
+  // scrollIntoView would also fight the vertical scroll set below.
+  showInStrip(document.getElementById('nav-links'), '[data-tab][aria-current="true"]');
+  showInStrip(host.querySelector('nav.subnav'), '[aria-selected="true"]');
+  location.hash = [tab.id, renderedSub, anchor].filter(Boolean).join('/');
   if (!anchor || !goToAnchor(anchor)) window.scrollTo(0, 0);
 }
 
@@ -2439,7 +2577,7 @@ function wire() {
   const clearCuts = document.getElementById('clear-cuts');
   if (clearCuts) clearCuts.onclick = () => {
     Object.keys(state.checks).filter((k) => k.startsWith('cut:')).forEach((k) => delete state.checks[k]);
-    persist(); render(currentTab());
+    persist(); rerender();
   };
   document.querySelectorAll('input.meas').forEach((box) => {
     box.addEventListener('input', () => {
@@ -2457,13 +2595,13 @@ function wire() {
   if (clearProto) clearProto.onclick = () => {
     Object.keys(state.checks).filter((k) => k.startsWith('proto:')).forEach((k) => delete state.checks[k]);
     Object.keys(state.notes || {}).filter((k) => k.startsWith('proto:')).forEach((k) => delete state.notes[k]);
-    persist(); render(currentTab());
+    persist(); rerender();
   };
 
   const clearShop = document.getElementById('clear-shop');
   if (clearShop) clearShop.onclick = () => {
     Object.keys(state.checks).filter((k) => k.startsWith('shop:')).forEach((k) => delete state.checks[k]);
-    persist(); render(currentTab());
+    persist(); rerender();
   };
   const dSave = document.getElementById('d-save');
   if (dSave) dSave.onclick = () => {
@@ -2489,13 +2627,31 @@ function wire() {
   };
 }
 
-/** '#cabinets/cab-B1' -> { tab: 'cabinets', anchor: 'cab-B1' } */
+/**
+ * '#cabinets/cab-B1'            -> { tab: 'cabinets',  sub: null,    anchor: 'cab-B1' }
+ * '#prototype/material'         -> { tab: 'prototype', sub: 'material', anchor: null }
+ * '#prototype/material/proto-boards' -> …, anchor: 'proto-boards'
+ * '#prototype/proto-checks'     -> { tab: 'prototype', sub: 'build', anchor: 'proto-checks' }
+ *
+ * That last form is a link written before the prototype was split into
+ * sub-tabs. The middle segment is a sub id if it names one and an anchor
+ * otherwise, so both shapes keep working.
+ */
 function parseHash() {
   const raw = (location.hash || '').replace(/^#/, '');
-  const [tab, anchor] = raw.split('/');
-  return { tab: tab || TABS[0].id, anchor: anchor || null };
+  const [tab, a, b] = raw.split('/');
+  const t = TABS.find((x) => x.id === tab);
+  if (!t || !t.subs) return { tab: tab || TABS[0].id, sub: null, anchor: a || null };
+  const subs = t.subs();
+  const owner = (anchor) => subs.find((s) => (s.anchors || []).includes(anchor))?.id || null;
+  if (b) return { tab, sub: subs.some((s) => s.id === a) ? a : owner(b), anchor: b };
+  if (!a) return { tab, sub: null, anchor: null };
+  if (subs.some((s) => s.id === a)) return { tab, sub: a, anchor: null };
+  return { tab, sub: owner(a), anchor: a };
 }
 const currentTab = () => parseHash().tab;
+/** Redraw what is on screen — same tab, same sub — after state changes under it. */
+const rerender = () => render(rendered || currentTab(), renderedSub);
 
 function boot() {
   const ic = K.issueCounts;
@@ -2527,10 +2683,10 @@ function boot() {
   };
 
   const first = parseHash();
-  render(first.tab, first.anchor);
+  render(first.tab, first.sub, first.anchor);
   window.addEventListener('hashchange', () => {
-    const { tab, anchor } = parseHash();
-    if (tab !== rendered) render(tab, anchor);
+    const { tab, sub, anchor } = parseHash();
+    if (tab !== rendered || (sub && sub !== renderedSub)) render(tab, sub, anchor);
     else if (anchor) goToAnchor(anchor);
   });
 }

@@ -124,6 +124,24 @@ main { padding: 1.75rem 2rem 5rem; max-width: 1180px; min-width: 0; }
 .panel.active { display: block; }
 .lede { color: var(--text-dim); font-size: .9rem; max-width: 70ch; margin-bottom: 1.5rem; }
 
+/* ---------- sub-tabs (a tab split into sections) ---------- */
+.subnav {
+  display: flex; gap: .25rem; flex-wrap: wrap;
+  border-bottom: 1px solid var(--border); margin: 0 0 1.5rem;
+}
+.subnav button {
+  background: none; border: 0; font: inherit; font-size: .825rem; cursor: pointer;
+  color: var(--text-dim); padding: .45rem .7rem; border-radius: 6px 6px 0 0;
+  border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap;
+}
+.subnav button:hover { background: var(--surface-2); color: var(--text); }
+.subnav button[aria-selected="true"] {
+  color: var(--text); font-weight: 600;
+  border-bottom-color: var(--accent); background: var(--accent-soft);
+}
+/* The first heading of a sub-tab sits right under the strip — no second gap. */
+.subnav + h2 { margin-top: 0; }
+
 /* ---------- cards & tiles ---------- */
 .card {
   background: var(--surface); border: 1px solid var(--border);
@@ -197,6 +215,9 @@ select, input[type="text"], textarea {
   font: inherit; font-size: .85rem; padding: .3rem .5rem; border-radius: 6px;
   border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
 }
+/* A select is as wide as its longest option — here a whole decision title,
+   which is wider than a phone. */
+select { max-width: 100%; }
 textarea { width: 100%; min-height: 4.5rem; resize: vertical; }
 input.meas { width: 5.5rem; font-family: var(--mono); text-align: right; }
 .verdict { font-size: .75rem; font-family: var(--mono); white-space: nowrap; color: var(--text-faint); }
@@ -235,15 +256,6 @@ svg text { font-family: var(--mono); fill: var(--text-dim); }
   a[href]:after { content: ""; }
 }
 
-@media (max-width: 820px) {
-  .app { grid-template-columns: 1fr; }
-  nav.side { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; padding: .5rem; }
-  nav.side .brand, nav.side .foot { width: 100%; }
-  nav.side button { width: auto; border-left: 0; border-bottom: 2px solid transparent; padding: .4rem .7rem; }
-  nav.side button[aria-current="true"] { border-left: 0; border-bottom-color: var(--accent); }
-  main { padding: 1rem; }
-}
-
 /* ---------- issue actions ---------- */
 .msg .actions {
   display: flex; flex-wrap: wrap; gap: .4rem; align-items: center;
@@ -277,3 +289,94 @@ code.cmd.copied { background: var(--ok-bg); color: var(--ok); border-style: soli
 tr.flash td { background-color: var(--accent-soft); animation: flashTarget 2.4s ease-out; }
 
 @media print { .msg .actions { display: none; } }
+
+/* ---------- phones and narrow tablets ---------- */
+/* The sidebar becomes a strip across the top: brand and the theme button on
+   one row, the tabs on one horizontally scrolling row under it. Wrapping 14
+   tabs instead would push the panel most of a screen down before it starts.
+   `order` puts the tab row last whatever the markup says, so the selected
+   tab's underline lands on the strip's own bottom border. */
+@media (max-width: 820px) {
+  .app { grid-template-columns: 1fr; }
+  nav.side {
+    position: static; height: auto; overflow: visible;
+    border-right: 0; border-bottom: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; align-items: center;
+    padding: .6rem .75rem 0;
+    /* Without this the strip's own min-content — 14 nowrap buttons, 1400px of
+       them — sizes the grid column and drags the whole page sideways with it.
+       At 0 the column stays at the viewport and #nav-links scrolls instead. */
+    min-width: 0;
+  }
+  nav.side .brand { flex: 1 1 60%; width: auto; min-width: 0; padding: 0 0 .4rem; order: 0; }
+  /* One line, clipped — a wrapped build stamp that leaves "UTC" on a line of
+     its own costs more height than the stamp is worth. */
+  nav.side .brand span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  nav.side #nav-links {
+    order: 1; width: 100%; min-width: 0; display: flex; gap: .25rem; overflow-x: auto;
+    scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+  }
+  nav.side button {
+    width: auto; flex: 0 0 auto; scroll-snap-align: start;
+    border-left: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
+    padding: .5rem .7rem; border-radius: 6px 6px 0 0; white-space: nowrap;
+  }
+  nav.side button[aria-current="true"] { border-left: 0; border-bottom-color: var(--accent); }
+  nav.side button .badge { float: none; margin-left: .35rem; }
+  /* "Rebuild after editing data/kitchen.json" is not a thing you do on a
+     phone — keep the theme button, drop the instruction. */
+  nav.side .foot {
+    order: 0; width: auto; border-top: 0; margin-top: 0; padding: 0 0 .4rem;
+  }
+  nav.side .foot p { display: none; }
+  nav.side .foot .btn { width: auto !important; padding: .35rem .7rem; }
+
+  main { padding: 1rem .9rem 3.5rem; }
+  h1 { font-size: 1.3rem; }
+  h2 { font-size: 1.05rem; margin-top: 1.5rem; }
+  .lede { margin-bottom: 1rem; }
+  .subnav { gap: .15rem; overflow-x: auto; flex-wrap: nowrap; margin-bottom: 1rem;
+            scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+  .subnav button { flex: 0 0 auto; scroll-snap-align: start; }
+  /* Both strips scroll sideways. A thin bar is the only thing telling you
+     there are tabs past the edge, so it stays — just not at desktop weight. */
+  .subnav, nav.side #nav-links { scrollbar-width: thin; }
+
+  .tiles { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: .5rem; margin-bottom: 1rem; }
+  .tile { padding: .6rem .7rem; }
+  .tile .v { font-size: 1.15rem; }
+  .grid2, .grid3 { grid-template-columns: 1fr; gap: .75rem; }
+  .card { padding: .8rem .85rem; }
+  /* A card holding a drawing or a wide table has a min-content width of its
+     own, and as a grid item that width wins — the card grows past the screen
+     and takes its heading's wrapping with it. At 0 the card fits and the
+     drawing and the table scroll inside it, which is what they are built for. */
+  .grid2 > *, .grid3 > *, .tiles > * { min-width: 0; }
+
+  /* Wide tables stay wide and scroll inside their own box — shrinking a cut
+     list to fit a phone makes it unreadable, which is worse than a swipe. */
+  .scroll { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  table { font-size: .8rem; }
+  th, td { padding: .35rem .45rem; }
+  .drawing { padding: .5rem; }
+  .gantt { grid-template-columns: minmax(110px, 40%) 1fr; font-size: .75rem; }
+  /* The label hangs off the end of its bar, so a late phase pushes it past the
+     screen. Every phase repeats its day range in the heading below the chart,
+     so dropping it here costs nothing. */
+  .gantt .bar span { display: none; }
+  .toolbar { gap: .4rem; }
+
+  /* Jump links and copyable commands are nowrap so they read as one token on a
+     desktop. A 400px-wide token on a 360px screen drags the page sideways
+     instead — here they wrap. */
+  a.jump, code.cmd { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+}
+
+/* ---------- small phones ---------- */
+@media (max-width: 480px) {
+  body { font-size: 14px; }
+  main { padding: .85rem .7rem 3rem; }
+  .tiles { grid-template-columns: repeat(2, 1fr); }
+  nav.side .brand span { font-size: .7rem; }
+  input.meas { width: 4.5rem; }
+}

@@ -15,8 +15,9 @@ The current build is published here:
 
 **https://claude.ai/code/artifact/bfaef1f5-6230-4139-8121-e5d700303e54**
 
-All 14 tabs, same markup and stylesheet the local site uses. It is a snapshot,
-not a live view — after `npm run build` the published page is stale until
+All 14 tabs — and the Prototype tab's eight sub-tabs — same markup and
+stylesheet the local site uses, and it reads on a phone. It is a snapshot, not
+a live view: after `npm run build` the published page is stale until
 `site/artifact.html` is republished to that same URL.
 
 ## Quick start
@@ -29,6 +30,8 @@ npm run serve                     # open http://localhost:4173
 node scripts/collect.mjs          # then replace the demo with your kitchen
 npm run check                     # validate + build + render test
 ```
+
+Then <http://localhost:4173/viewer.html> to spin the parts in 3D.
 
 No dependencies. Node 18+.
 
@@ -75,6 +78,8 @@ sample doors that actually settle it.
 | `npm run build` | Compute everything, write `site/data.js`. |
 | `npm run serve` | Serve the site locally. |
 | `npm run test` | Render every tab headlessly to catch template bugs. |
+| `npm run test:3d` | Build and render every 3D model headlessly, and load the viewer against a DOM shim. |
+| `npm run view3d -- --list` | List the 3D models. Give it an id and `--out x.png` to render one. |
 
 ### Changing something you already entered
 
@@ -138,6 +143,58 @@ B35 1/2:3D   fractions are fine
 Omit the front and it defaults sensibly: bases get three drawers, wall and
 tall cabinets get doors and shelves.
 
+## The 3D viewer
+
+<http://localhost:4173/viewer.html>, or the **3D viewer** button in the
+sidebar. Drag to spin, shift-drag to pan, wheel to zoom, and a slider pulls
+the parts apart. It is a viewer, not CAD: nothing here can be edited, and
+that is the point — the geometry comes from the plan, so it cannot disagree
+with the cut list.
+
+**Eight perspectives, not 8^3.** A viewing direction has two degrees of
+freedom, not three: where the camera sits on a sphere around the part. A
+third rotation is roll, which spins the picture without showing you anything
+new, so the viewer pins the room's up direction up and varies only azimuth
+and elevation. The eight presets are the eight octants — four corners from
+above, the same four from below — which is the smallest set that shows every
+face of a part at least twice. Six more give the square-on faces, where you
+read a dimension rather than a shape. Keys `1`–`8` and `F K L R T U`.
+
+### What you can look at
+
+| | |
+|---|---|
+| Carcasses | Every base, wall and tall box, assembled or exploded, with each part's housings cut in. The two diagonal corner boxes are butted throughout and are not modelled. |
+| Drawer boxes | All 13, locking rabbet at all four corners, grooved bottom. |
+| Fronts | Every five-piece shaker front and door, and every flat-panel top drawer. |
+| Joints | Nine close-ups: the bottom's stopped dado and rabbeted underside, its notched front corner, a stretcher in its top-edge notch, the back's rear-edge rabbet, a wall rail in its corner notch, the wall back's groove, the drawer's locking rabbet, the bottom tongue crossing that corner, and cope-and-stick. |
+
+Every close-up is the real assembly **cropped**, not a second drawing of the
+same joint, so a close-up cannot drift from the cabinet it came out of.
+
+### How it is built
+
+Four modules, all dependency-free and all shared between the browser and the
+command line, so a drawing can be checked without a browser:
+
+| File | What it is |
+|---|---|
+| `scripts/lib/solid.mjs` | Axis-aligned solid modelling. A solid is a list of non-overlapping boxes; every cut on this job is a box taken out of a box. Cancelling coincident opposite faces gives the exact boundary, which is what keeps the line work free of partition lines through the middle of a part. |
+| `scripts/lib/parts3d.mjs` | The models. Sizes come from the computed cut list, positions from `STANDARDS` — so changing `dadoDepth` moves the drawing. |
+| `scripts/lib/raster.mjs` | A software renderer: orthographic or perspective camera, z-buffered flat-shaded quads, depth-tested lines for hidden-line removal. Software rather than WebGL so the same pixels can be rendered to a PNG from a script. |
+| `scripts/lib/views3d.mjs` | The eight corner views and the six face views. |
+
+Sheet faces and sawn edges are shaded differently, which is most of what
+makes a housing readable: the lighter face is the sheet, the darker one is
+the cut.
+
+```bash
+npm run view3d -- --list
+npm run view3d -- joint-locking-rabbet --out /tmp/joint.png
+npm run view3d -- B1-carcass --sheet --out /tmp/eight.png   # all 8 corners
+npm run view3d -- WC3-carcass --ex 0.4 --az 40 --el 25 --out /tmp/wc3.png
+```
+
 ## What the website gives you
 
 - **Elevations** — every wall to scale with the shaker fronts laid out as they
@@ -164,7 +221,8 @@ tall cabinets get doors and shelves.
 - **Costs & shopping** — category breakdown, shop-hours estimate, and a
   tickable shopping list grouped by when you need it.
 - **Prototype** — the test piece you build before cutting the
-  kitchen: a 30" base with a pair of doors under one full-width drawer,
+  kitchen, across eight sub-tabs of its own: a 30" base with a pair of doors
+  under one full-width drawer,
   carrying a 32" x 24" butcher block top, on a 48" x 54" stud wall
   built to hang it the way the kitchen hangs nineteen. Its own material list,
   cut list, sheet layouts, build order, and the numbers to take off it with a
@@ -201,9 +259,34 @@ Every tab is deep-linkable as `#tab` or `#tab/anchor` — for example
 `#cabinets/cab-B1` or `#elevations/wall-W2` — so you can bookmark or share a
 specific cabinet.
 
+The Prototype tab is split into sub-tabs, which adds a middle segment:
+`#prototype/<sub>` or `#prototype/<sub>/<anchor>`, as in
+`#prototype/material/proto-onhand`. A link written before the split still
+works — `#prototype/proto-checks` resolves its anchor to the sub-tab that
+owns it and opens there, and `scripts/test-render.mjs` fails if a sub-tab
+claims an anchor another one renders.
+
 Tick boxes, recorded decisions, quotes, and the measurements you type into the
 prototype check list are stored in your browser's local storage, so they
 survive a rebuild. To make them permanent, put them in `data/kitchen.json`.
+
+### On a phone
+
+Below 820px the sidebar folds into a strip across the top — brand and theme
+button on one row, the tabs on one horizontally scrolling row under it — and
+the sub-tab strip scrolls the same way. Whichever tab is selected is scrolled
+into view, so a deep link never opens with its own tab off the right edge.
+Cards and panel grids go to one column, tiles to two; a wide table or a
+drawing keeps its real width and scrolls inside its own box, because a cut
+list squeezed onto a phone is worse than a swipe.
+
+Nothing on any tab makes the page itself scroll sideways. That was checked tab
+by tab at 360px by comparing `document.scrollWidth` against the viewport in a
+headless browser rather than by eye, and it is not free: it cost a
+`min-width: 0` on the nav strip and on the panel cards, a wrap on the jump
+links and copyable commands, a `max-width` on the decisions select, and
+dropping the gantt bar labels — which every phase repeats in its own heading.
+`npm run check` does not cover this; there is no browser in it.
 
 ## Layout
 
@@ -322,7 +405,14 @@ width, height, stud spacing or screw spec under `PROTOTYPE.facade` in
 angle, rock cut, stick count, the cut plan and the check list — is computed
 from those in `scripts/lib/facade.mjs`.
 
-The Prototype tab gives you:
+The Prototype tab is eight sub-tabs behind one sidebar entry, because the
+whole piece was 177 KB of markup on one page and you only ever want one part
+of it at the bench. In order: **The piece**, **Housings & screws**, **The
+wall**, **The doors**, **The top**, **Material**, **Cut list**, **Build &
+checks**. The wall and the doors drop out of the strip when the data switches
+them off. The heaviest sub-tab is 71 KB; the lightest is 2 KB.
+
+Between them they give you:
 
 - A front elevation of the whole piece with the overhangs dimensioned, because
   the overhangs are the part of it that is pure arithmetic.

@@ -8,7 +8,7 @@ import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..', 'site');
 const PORT = Number(process.env.PORT || 4173);
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml' };
 
 if (!fs.existsSync(path.join(ROOT, 'data.js'))) {
   console.error('site/data.js is missing. Run: node scripts/build.mjs');
@@ -18,8 +18,13 @@ if (!fs.existsSync(path.join(ROOT, 'data.js'))) {
 http.createServer((req, res) => {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);
   const rel = url === '/' ? 'index.html' : url.replace(/^\/+/, '');
-  const file = path.join(ROOT, rel);
-  if (!file.startsWith(ROOT)) { res.writeHead(403).end('Forbidden'); return; }
+  // The 3D viewer imports the same modules the Node scripts do, so the lib
+  // directory is served too. Nothing else outside site/ is.
+  const file = rel.startsWith('scripts/lib/') && rel.endsWith('.mjs')
+    ? path.join(ROOT, '..', rel)
+    : path.join(ROOT, rel);
+  const allowed = file.startsWith(ROOT) || file.startsWith(path.resolve(ROOT, '..', 'scripts', 'lib'));
+  if (!allowed) { res.writeHead(403).end('Forbidden'); return; }
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found'); return; }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
