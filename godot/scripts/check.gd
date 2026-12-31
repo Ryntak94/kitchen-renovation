@@ -34,6 +34,7 @@ func _initialize() -> void:
 	var models := 0
 	var meshes := 0
 	var tris := 0
+	var lines := 0
 
 	for group in index.get("groups", []):
 		for item in group.get("items", []):
@@ -83,26 +84,45 @@ func _initialize() -> void:
 				if mi.mesh == null or mi.mesh.get_surface_count() == 0:
 					fail.call(id, "\"%s\" came through with no surfaces" % mi.name)
 					continue
+				var has_lines := false
 				for s in mi.mesh.get_surface_count():
 					var arrays := mi.mesh.surface_get_arrays(s)
 					var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-					var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 					var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+					var kind: int = mi.mesh.surface_get_primitive_type(s)
 					if verts.is_empty():
 						fail.call(id, "\"%s\" surface %d has no vertices" % [mi.name, s])
+					var mat := mi.mesh.surface_get_material(s)
+					if mat == null:
+						fail.call(id, "\"%s\" surface %d has no material" % [mi.name, s])
+
+					# The line work comes in as its own PRIMITIVE_LINES surface,
+					# with no UVs and two indices a segment. Whether glTF's LINES
+					# mode survives this importer at all is the thing being
+					# checked -- a dropped surface here means no edges, and a
+					# shelf inside a cabinet becomes invisible.
+					if kind == Mesh.PRIMITIVE_LINES:
+						has_lines = true
+						if idx.size() % 2 != 0:
+							fail.call(id, "\"%s\" line surface has %d indices" % [mi.name, idx.size()])
+						lines += idx.size() / 2
+						continue
+					if kind != Mesh.PRIMITIVE_TRIANGLES:
+						fail.call(id, "\"%s\" surface %d is primitive type %d" % [mi.name, s, kind])
+						continue
+					var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 					if uvs.is_empty():
 						fail.call(id, "\"%s\" surface %d lost its UVs, so grain cannot be drawn" % [mi.name, s])
 					if idx.size() % 3 != 0:
 						fail.call(id, "\"%s\" surface %d has %d indices" % [mi.name, s, idx.size()])
 					tris += idx.size() / 3
-					var mat := mi.mesh.surface_get_material(s)
-					if mat == null:
-						fail.call(id, "\"%s\" surface %d has no material" % [mi.name, s])
+				if not has_lines:
+					fail.call(id, "\"%s\" came through with no line surface" % mi.name)
 
 			models += 1
 			root.free()
 
-	print("%d models · %d mesh instances · %d triangles, through Godot's own importer" % [models, meshes, tris])
+	print("%d models · %d mesh instances · %d triangles · %d line segments, through Godot's own importer" % [models, meshes, tris, lines])
 	if failures > 0:
 		printerr("\n%d failure(s)." % failures)
 		quit(1)

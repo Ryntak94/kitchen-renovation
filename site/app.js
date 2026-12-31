@@ -1704,7 +1704,8 @@ function protoPiece() {
   }
 
   /* ---- the piece ---- */
-  h += `<h2 id="proto-piece">What you are building</h2>`;
+  h += `<h2 id="proto-piece">What you are building
+    ${view3d('proto-piece', '3D the whole piece')} ${view3d('proto-carcass', '3D carcass')}</h2>`;
   h += `<div class="drawing">${prototypeElevationSvg(p)}</div>`;
   h += `<div class="grid2">`;
   h += `<div class="card"><h4>Fronts, top to bottom</h4>${tableHtml([
@@ -1797,7 +1798,7 @@ function protoFacade() {
   /* ---- the wall to hang it on ---- */
   if (p.facade) {
     const f = p.facade;
-    h += `<h2 id="proto-facade">The wall to hang it on</h2>
+    h += `<h2 id="proto-facade">The wall to hang it on ${view3d('proto-facade', '3D')}</h2>
       <p class="lede">A freestanding stud wall, ${frm(f.width)} × ${frm(f.height)} — built first, and the box goes on it.
       On four levelers the prototype rehearses the one support scheme the kitchen never uses: every base cabinet in the
       kitchen is carried at the rear by a ${esc(f.stock.nominal)} ledger screwed through ${frm(f.rock.thickness)} of rock
@@ -1881,7 +1882,7 @@ function protoDoors() {
     const g = geom.groove || {};
     const flush = vs.filter((v) => v.flushBack);
     const hollow = vs.filter((v) => !v.flushBack);
-    h += `<h2 id="proto-doors">The two doors</h2>
+    h += `<h2 id="proto-doors">The two doors ${view3d('proto-Door', '3D')}</h2>
       <p class="lede">Same ${frm(door.width)} × ${frm(door.height)} face, same four stiles and four rails,
       same ${frm(geom.panelW)} × ${frm(geom.panelH)} panel size, and — the part worth saying out loud — the
       <strong>same cope-and-stick setting</strong>. The cutter leaves a ${fr(g.slot)}" slot
@@ -1964,7 +1965,7 @@ function protoTop() {
   let h = '';
 
   /* ---- the top ---- */
-  h += `<h2 id="proto-top">The butcher block top</h2>`;
+  h += `<h2 id="proto-top">The butcher block top ${view3d('proto-top', '3D')}</h2>`;
   h += `<div class="grid2">`;
   h += `<div class="card"><h4>Size and overhang</h4>${tableHtml(
     [{ h: '', get: (r) => esc(r[0]) }, { h: '', n: true, get: (r) => r[1] }],

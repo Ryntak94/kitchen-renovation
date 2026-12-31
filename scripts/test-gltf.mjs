@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { compute } from './lib/compute.mjs';
 import { buildModel, catalog } from './lib/parts3d.mjs';
-import { surface, bounds } from './lib/solid.mjs';
+import { surface, creases, bounds } from './lib/solid.mjs';
 import { exportModel, exportMeta, IN_TO_M } from './lib/gltf.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -57,7 +57,7 @@ const ids = catalog(payload).flatMap((g) => g.items.map((i) => i.id));
 const sample = ['B1-carcass', 'joint-locking-rabbet', 'joint-wall-back-groove'];
 for (const id of sample) if (!ids.includes(id)) fail('fixture', `catalog has no "${id}"`);
 
-let totalNodes = 0, totalTris = 0;
+let totalNodes = 0, totalTris = 0, totalLines = 0;
 
 for (const id of ids) {
   const model = buildModel(payload, id);
@@ -96,11 +96,21 @@ for (const id of ids) {
     const mesh = json.meshes[node.mesh];
     if (!mesh) { fail(id, `node "${node.name}" has no mesh`); continue; }
     const rects = surface(part.solid);
-    let tris = 0;
+    let tris = 0, lineSegs = 0, lineSurfaces = 0;
     const box = { x0: Infinity, y0: Infinity, z0: Infinity, x1: -Infinity, y1: -Infinity, z1: -Infinity };
     for (const prim of mesh.primitives) {
       const idx = readAccessor(gltf, bin, prim.indices);
       const pos = readAccessor(gltf, bin, prim.attributes.POSITION);
+      // The line work is its own primitive: 2 vertices a segment, no normals
+      // and no UVs, so it is counted and checked separately.
+      if (prim.mode === 1) {
+        lineSurfaces++;
+        if (idx.length % 2) fail(id, `${node.name} line primitive has ${idx.length} indices`);
+        lineSegs += idx.length / 2;
+        if (json.materials[prim.material]?.name !== 'line') fail(id, `${node.name} line primitive is not on the line material`);
+        for (let v = 0; v < pos.length; v++) if (!Number.isFinite(pos[v])) { fail(id, `${node.name} has a non-finite line vertex`); break; }
+        continue;
+      }
       const nrm = readAccessor(gltf, bin, prim.attributes.NORMAL);
       if (prim.attributes.TEXCOORD_0 === undefined) fail(id, `${node.name} primitive has no UVs, so grain cannot be drawn`);
       if (idx.length % 3) fail(id, `${node.name} index count ${idx.length} is not a multiple of 3`);
@@ -120,6 +130,9 @@ for (const id of ids) {
       }
     }
     if (tris !== rects.length * 2) fail(id, `${node.name}: ${tris} triangles for ${rects.length} surface rects`);
+    const wantSegs = creases(rects).length;
+    if (wantSegs && lineSurfaces !== 1) fail(id, `${node.name} has ${lineSurfaces} line primitives, wanted 1`);
+    if (lineSegs !== wantSegs) fail(id, `${node.name}: ${lineSegs} line segments for ${wantSegs} creases`);
 
     const want = bounds(part.solid);
     for (const k of ['x0', 'y0', 'z0', 'x1', 'y1', 'z1']) {
@@ -129,6 +142,7 @@ for (const id of ids) {
       }
     }
     totalTris += tris;
+    totalLines += lineSegs;
 
     // POSITION accessors must carry min/max -- Godot and every validator want them.
     for (const prim of mesh.primitives) {
@@ -160,7 +174,7 @@ for (const id of ids) {
   if (sx.unit !== 'metre') fail(id, `scene extras.unit is "${sx.unit}"`);
 }
 
-console.log(`${ids.length} models exported, ${totalNodes} nodes, ${totalTris} triangles`);
+console.log(`${ids.length} models exported, ${totalNodes} nodes, ${totalTris} triangles, ${totalLines} line segments`);
 
 if (failures) { console.error(`\n${failures} failure(s).`); process.exit(1); }
 console.log('glTF export OK.');

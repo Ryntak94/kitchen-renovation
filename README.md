@@ -164,6 +164,15 @@ list.
 | `I` | isolate it |
 | `V` | walk camera / orbit camera. In walk, `WASD` moves at eye height and passes through anything; there is nothing to collide with on purpose. |
 
+The part list is **multi-select**, the way a file manager is: click one,
+ctrl-click to add or drop one, shift-click for a range. **Isolate** then hides
+everything you did not pick and **Ghost rest** makes it translucent — the same
+question asked two ways, and the useful form is usually several parts at once,
+because what you want to look at is two parts and the housing between them.
+`G` and `H` act on the whole selection, taking their direction from the first
+part in it so a mixed selection ends up all-on rather than inverted one by one.
+The selection is tinted in the 3D view as well as the list.
+
 Grain is drawn only on parts the cut list **pins** it on. On a part marked
 `grain: 'any'` — the bottoms, tops, stretchers, rails, slide cleats and toe
 kicks, which is most of a carcass — the nester may rotate it, so the viewer
@@ -185,6 +194,7 @@ read a dimension rather than a shape. Keys `1`–`8` and `F K L R T U`.
 | Carcasses | Every base, wall and tall box, assembled or exploded, with each part's housings cut in. The two diagonal corner boxes are butted throughout and are not modelled. |
 | Drawer boxes | All 13, locking rabbet at all four corners, grooved bottom. |
 | Fronts | Every five-piece shaker front and door, and every flat-panel top drawer. |
+| The prototype | The test piece, on its wall: the carcass, the flat drawer front and its box, the five-piece door, the butcher block top, the 48" x 54" stud wall, and all of it assembled. Same modeller as the kitchen — `prototype.cabinet` carries the same `box` and `prototype.parts` are cut-list rows with the same row names, so the piece you build first is drawn by the code that draws the nineteen it rehearses. Its carcass is held to the same cut-list and housing checks. The wall's **two braces are not drawn**: they run about 31° off vertical and `solid.mjs` is axis-aligned boxes by design. Everything the section is actually about — the ledger as a shelf in the kick void, the box back landing on the rock, the feet passing under the box without touching it — is square, and is there. |
 | Joints | Nine close-ups: the bottom's stopped dado and rabbeted underside, its notched front corner, a stretcher in its top-edge notch, the back's rear-edge rabbet, a wall rail in its corner notch, the wall back's groove, the drawer's locking rabbet, the bottom tongue crossing that corner, and cope-and-stick. |
 
 Every close-up is the real assembly **cropped**, not a second drawing of the
@@ -279,15 +289,21 @@ tab, and every build note that explains a joint, carries a link to
 fails if any of those 65 ids is not in the catalogue, so a link cannot point at
 a model the viewer could not open.
 
-**One thing has not been ported.** The software renderer drew depth-tested
-**lines** — every silhouette and every crease, with hidden-line removal — and
-that is most of what makes a dado legible in a still drawing. The Godot app has
-no line pass at all yet, so parts read as shaded solids and the ticket's
-"edges still drawn at full strength" under a ghost is not met. The geometry for
-it already exists (`creases()` in `solid.mjs`); what is missing is getting it
-to the app, which glTF's own LINES primitive mode may not survive Godot's
-importer. **Close this before deleting `viewer.html`** — until it is closed,
-the old viewer still shows you something the new one cannot.
+**The line work is in.** Every silhouette and every crease — `creases()` in
+`solid.mjs`, 13,718 segments across the catalogue — exported as a glTF `LINES`
+primitive per part and confirmed to survive Godot's importer, which was the
+open question. Without it a **shelf inside a cabinet is invisible**: it is the
+same material and colour as the sides around it, flat-shaded and unshadowed, so
+its top face and the box interior come out the same tone with no edge between
+them. The solid on its own is not a drawing.
+
+The lines are deliberately left out of the ghosting, so a ghosted part is 15%
+with its **edges still at full strength** — you can see what is behind it and
+still see what it is. `godot/shaders/line.gdshader` nudges each segment 1.5 mm
+toward the camera in view space, because the segments lie exactly on the faces
+they bound and would otherwise z-fight. View space, not clip space: Godot's
+Vulkan renderers are reverse-Z and GL Compatibility is not. If lines shimmer,
+raise `nudge`; if they show through parts genuinely in front, lower it.
 
 [#1]: https://github.com/Ryntak94/kitchen-renovation/issues/1
 

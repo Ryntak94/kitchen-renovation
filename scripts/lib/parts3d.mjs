@@ -23,6 +23,11 @@ import { STANDARDS } from './defaults.mjs';
 const PLY = { name: 'ply', color: [234, 210, 173], edge: [196, 155, 100] };
 const PLY_THIN = { name: 'plyThin', color: [238, 217, 184], edge: [202, 163, 110] };
 const HARDWOOD = { name: 'hardwood', color: [220, 174, 114], edge: [188, 138, 80] };
+// The prototype's wall. Framing lumber and rock are not part of the kitchen at
+// all, so they read as what they are rather than as more maple.
+const SOFTWOOD = { name: 'softwood', color: [226, 206, 162], edge: [198, 174, 126] };
+const DRYWALL = { name: 'drywall', color: [236, 234, 229], edge: [206, 203, 196] };
+const BUTCHER = { name: 'butcher', color: [214, 170, 112], edge: [180, 134, 78] };
 
 const mirrorX = (solid, w) => solid.map((b) => bx(w - b.x1, b.y0, b.z0, w - b.x0, b.y1, b.z1));
 
@@ -389,6 +394,20 @@ export function slabModel(cab, front, std = STANDARDS) {
 
 /** Build a model by id, lazily -- the whole kitchen at once is wasted work. */
 export function buildModel(payload, id, std = STANDARDS) {
+  if (id.startsWith('proto-')) {
+    if (id === 'proto-piece') return prototypePieceModel(payload, std);
+    if (id === 'proto-facade') return facadeModel(payload, std);
+    if (id === 'proto-top') return prototypeTopModel(payload, std);
+    const cab = prototypeCab(payload);
+    if (!cab) return null;
+    if (id === 'proto-carcass') return carcassModel(cab, std);
+    for (const f of cab.fronts || []) {
+      const slug = f.label.replace(/\s+/g, '-');
+      if (id === `proto-${slug}-box`) return drawerBoxModel(cab, f, std);
+      if (id === `proto-${slug}`) return f.build === 'slab' ? slabModel(cab, f, std) : fivePieceModel(cab, f, std);
+    }
+    return null;
+  }
   for (const cab of payload.cabinets || []) {
     if (id === `${cab.id}-carcass`) return carcassModel(cab, std);
     for (const f of cab.fronts || []) {
@@ -405,6 +424,23 @@ export function buildModel(payload, id, std = STANDARDS) {
 /** Everything that can be looked at, grouped for the picker. */
 export function catalog(payload) {
   const groups = [{ group: 'Joints', items: JOINTS.map((j) => ({ id: j.id, label: j.label, note: j.note })) }];
+
+  // The prototype first, because it is the thing that gets built first.
+  const proto = prototypeCab(payload);
+  if (proto) {
+    const items = [{ id: 'proto-piece', label: 'The whole piece, on its wall' },
+      { id: 'proto-carcass', label: 'Carcass, assembled' }];
+    for (const f of proto.fronts || []) {
+      const slug = f.label.replace(/\s+/g, '-');
+      if (f.drawerBox) items.push({ id: `proto-${slug}-box`, label: `${f.label.replace(' front', '')} box` });
+      items.push({ id: `proto-${slug}`, label: `${f.label}${f.build === 'slab' ? ' (flat)' : ''}` });
+    }
+    if (payload.prototype?.top) items.push({ id: 'proto-top', label: 'Butcher block top' });
+    const f = payload.prototype?.facade;
+    if (f && f.enabled !== false) items.push({ id: 'proto-facade', label: 'The wall it hangs on' });
+    groups.push({ group: `PROTO -- ${proto.label || 'the test piece'}`, items });
+  }
+
   for (const cab of payload.cabinets || []) {
     if (cab.box.type.diagonal) continue;   // butted throughout, not modelled
     const items = [{ id: `${cab.id}-carcass`, label: 'Carcass, assembled' }];
@@ -416,6 +452,144 @@ export function catalog(payload) {
     groups.push({ group: `${cab.id} -- ${cab.label}`, items });
   }
   return groups;
+}
+
+// ---- the prototype -------------------------------------------------------
+//
+// The test piece is not one of the kitchen cabinets, so it is not in
+// payload.cabinets and the catalogue never saw it. But prototype.cabinet
+// carries the same `box` a kitchen cabinet does, and prototype.parts are
+// cut-list rows with the same row names, so the carcass, the fronts and the
+// drawer box all come out of the model functions above unchanged. That is the
+// point: the piece you build first is drawn by the same code as the nineteen
+// it rehearses, or it is not a rehearsal.
+
+/** prototype.* reshaped into the cabinet those functions expect. */
+export function prototypeCab(payload) {
+  const pr = payload.prototype;
+  if (!pr || !pr.cabinet) return null;
+  return { ...pr.cabinet, parts: pr.parts || [], fronts: pr.fronts || [] };
+}
+
+/**
+ * The butcher block top.
+ *
+ * Datum is the carcass's: y = 0 at the sides' bottom edges, z = 0 at the back
+ * of the box. So the slab starts at the box height and the overhangs fall out
+ * of the numbers rather than being placed by eye -- and floor to the top of
+ * this slab is toe kick + box + slab, which is the counter height the plan
+ * states and a check worth having.
+ */
+export function prototypeTopModel(payload, std = STANDARDS) {
+  const pr = payload.prototype;
+  const cab = prototypeCab(payload);
+  if (!pr?.top || !cab) return null;
+  const t = pr.top, W = cab.box.width, H = cab.box.height;
+  const side = t.overhang.sides;
+  const parts = [part('Butcher block top',
+    [bx(-side, H, 0, W + side, H + t.thickness, t.width)], BUTCHER, 1, [0, 1, 0],
+    `${t.length}" x ${t.width}" x ${t.thickness}" maple butcher block, ${side}" over each end and ${t.overhang.front}" at the front -- at ${t.width}" deep it finishes flush with the door faces, where the kitchen counters get ${t.overhang.kitchenStandard}". Floor to the top of it is ${std.toeKickHeight} + ${H} + ${t.thickness} = ${std.toeKickHeight + H + t.thickness}".`,
+    { grain: 'length', grainLength: t.length })];
+  return {
+    kind: 'prototype',
+    view: { azimuth: -32, elevation: 22 },
+    id: 'proto-top',
+    label: 'Prototype butcher block top',
+    subtitle: `${t.length}" x ${t.width}" x ${t.thickness}", ${side}" overhang each end`,
+    parts,
+  };
+}
+
+/**
+ * The stud wall the test piece hangs on.
+ *
+ * Same datum as the carcass, which is what makes the assembly below free: y = 0
+ * is the plane the LEDGER sets and the box's sides bear on, so the floor is at
+ * -toeKickHeight and every wall part is placed from the same zero the cabinet
+ * is. z = 0 is the front face of the rock, which is also the box's rear plane
+ * -- the back lands on the rock, not on the ledger.
+ *
+ * The two braces are NOT drawn. They run about 31 degrees off vertical and
+ * solid.mjs is axis-aligned boxes by design -- that restriction is what makes
+ * the boundary extraction exact. A stair-stepped approximation of a brace
+ * would be a drawing of something nobody is building.
+ */
+export function facadeModel(payload, std = STANDARDS) {
+  const f = payload.prototype?.facade;
+  if (!f || f.enabled === false) return null;
+  const th = f.stock.thickness, wd = f.stock.width;       // 1 1/2 x 3 1/2
+  const floor = -std.toeKickHeight;
+  const rockZ0 = -f.rock.thickness;                        // rock front face at z = 0
+  const frameZ1 = rockZ0, frameZ0 = rockZ0 - wd;
+  const footY1 = floor + th;                               // feet under the bottom plate
+  const plateY1 = footY1 + th;
+  const studY1 = plateY1 + f.studLength;
+  const parts = [];
+
+  for (const [i, st] of f.studs.entries()) {
+    parts.push(part(`Stud ${i + 1}`, [bx(st.left, plateY1, frameZ0, st.right, studY1, frameZ1)],
+      SOFTWOOD, 2, [0, 0, -1],
+      `${f.stock.nominal}, ${f.studLength}" long, centre at ${st.centre}". Crown every one the same way, crowns toward the face. Ends flush, the rest on ${f.studSpacing}" centres.`,
+      { qty: f.studs.length }));
+  }
+  parts.push(part('Bottom plate', [bx(0, footY1, frameZ0, f.width, plateY1, frameZ1)],
+    SOFTWOOD, 1, [0, -1, 0],
+    `${f.width}" of ${f.stock.nominal} on the flat. The rock laps over its face, so it lives behind the wall. It sits on the feet, which is why the whole wall stands ${f.standoff}" off the floor and the rock is cut ${f.rock.cut.length}" and not ${f.height}".`));
+  parts.push(part('Top plate', [bx(0, studY1, frameZ0, f.width, studY1 + th, frameZ1)],
+    SOFTWOOD, 1, [0, 1, 0],
+    `Single plate -- nothing is bearing on this wall from above.`));
+
+  for (const [i, b] of f.behind.entries()) {
+    parts.push(part(`Foot ${i + 1}`, [bx(b.left, floor, frameZ0 - f.feet.back, b.right, footY1, f.feet.forward)],
+      SOFTWOOD, 1, [0, -1, 0],
+      `${f.feet.length}" of ${f.stock.nominal} on the flat, under the bottom plate, centred on the stud at ${b.centre}". Runs ${f.feet.forward}" FORWARD through the toe-kick void and ${f.feet.back}" back. Forward is the direction a 48" wall actually tips, and the void is ${std.toeKickHeight}" tall so a ${th}" foot passes under the box without touching the plane the levelers set. A foot under a leveler would put the counter height out by the thickness of a ${f.stock.nominal}.`,
+      { qty: f.feet.count }));
+  }
+
+  parts.push(part('Rock', [bx(0, floor + f.rock.bottomAboveFloor, rockZ0, f.width, floor + f.rock.bottomAboveFloor + f.rock.cut.length, 0)],
+    DRYWALL, 2, [0, 0, 1],
+    `${f.rock.label}, cut ${f.rock.cut.length}" x ${f.rock.cut.width}". It stops where the framing stops, which is ${f.standoff}" off the floor, not at the floor.`));
+
+  parts.push(part('Ledger', [bx(0, -f.ledger.rip, 0, f.ledger.length, 0, th)],
+    SOFTWOOD, 1, [0, 0, 1],
+    `${f.stock.nominal} ripped to ${f.ledger.rip}" wide, top edge ${f.ledger.topAboveFloor}" off the floor -- which is this drawing's y = 0, the plane the box's sides bear on. Ripped and not left at ${wd}" because full width its bottom edge would hang below the bottom edge of the rock and bridge the gap the feet leave, and the one part whose level sets a counter height does not get to pivot on an unsupported edge. ${f.ledger.screws} screws at ${f.ledger.screwLength}": ${f.rock.thickness}" of rock plus ${th}" of ledger is ${f.rock.thickness + th}" gone before the screw reaches wood that holds.`));
+
+  return {
+    kind: 'facade',
+    view: { azimuth: 148, elevation: 18 },
+    id: 'proto-facade',
+    label: 'Prototype wall facade',
+    subtitle: `${f.width}" x ${f.height}", ${f.studs.length} studs at ${f.studSpacing}" centres -- braces not drawn`,
+    note: `The ${f.braces.count} braces, ${f.braces.length}" at about ${f.braces.angle} degrees off vertical, are not in this model. solid.mjs is axis-aligned boxes on purpose and an angled part cannot be one. Everything the section is actually about -- the ledger as a shelf in the kick void, the box back landing on the rock, the feet passing under the box without touching it -- is square and is here.`,
+    parts,
+  };
+}
+
+/** The whole piece: the wall, the box on it, and the top. */
+export function prototypePieceModel(payload, std = STANDARDS) {
+  const f = payload.prototype?.facade;
+  const cab = prototypeCab(payload);
+  if (!cab) return null;
+  const dx = f && f.enabled !== false ? f.cabinetLeft : 0;
+  const shift = (m) => (m ? m.parts.map((pt) => ({ ...pt, solid: move(pt.solid, dx, 0, 0) })) : []);
+  const wall = f && f.enabled !== false ? facadeModel(payload, std) : null;
+  const parts = [
+    ...(wall ? wall.parts : []),
+    ...shift(carcassModel(cab, std)),
+    ...shift(prototypeTopModel(payload, std)),
+  ];
+  return {
+    kind: 'prototype',
+    view: { azimuth: -34, elevation: 18 },
+    id: 'proto-piece',
+    label: 'Prototype, the whole piece',
+    subtitle: wall
+      ? `${cab.box.width}" box on its ${f.width}" x ${f.height}" wall, ${cab.box.left || dx}" from the left`
+      : `${cab.box.width}" box and its top`,
+    note: 'Floor to the top of the slab is the toe kick plus the box plus the slab. The box stands on its own front levelers and only BEARS on the ledger; the feet run forward under it through the kick void and touch nothing.',
+    parts,
+    explodeDefault: 0,
+  };
 }
 
 // ---- joint close-ups -----------------------------------------------------

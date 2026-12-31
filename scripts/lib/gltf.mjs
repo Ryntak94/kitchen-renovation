@@ -11,13 +11,14 @@
 // inches to metres -- because an engine's lighting, shadow bias and camera
 // near/far planes are all tuned for metres.
 
-import { surface, corners, normal, bounds } from './solid.mjs';
+import { surface, creases, corners, normal, bounds } from './solid.mjs';
 import { EXPLODE_FRACTION } from './parts3d.mjs';
 
 export const IN_TO_M = 0.0254;
 
 const MAGIC = 0x46546c67, JSON_CHUNK = 0x4e4f534a, BIN_CHUNK = 0x004e4942;
 const FLOAT = 5126, UINT = 5125;
+const TRIANGLES = 4, LINES = 1;
 
 // glTF baseColorFactor is linear; the renderer's palette is sRGB.
 const toLinear = (c) => {
@@ -95,6 +96,21 @@ export function exportModel(model) {
   const buf = new Buf();
   const materialIndex = new Map();
 
+  // One line material for every part. Unlit black-ish: in the app it is
+  // replaced with an unshaded material so the line work keeps its weight when
+  // a part is ghosted -- which is the whole point of drawing it.
+  const lineMaterial = () => {
+    if (materialIndex.has('line')) return materialIndex.get('line');
+    const i = json.materials.length;
+    json.materials.push({
+      name: 'line',
+      pbrMetallicRoughness: { baseColorFactor: [0.09, 0.075, 0.06, 1], metallicFactor: 0, roughnessFactor: 1 },
+      doubleSided: true,
+    });
+    materialIndex.set('line', i);
+    return i;
+  };
+
   const material = (part, kind) => {
     const key = `${part.mat}-${kind}`;
     if (materialIndex.has(key)) return materialIndex.get(key);
@@ -171,6 +187,7 @@ export function exportModel(model) {
       });
 
       primitives.push({
+        mode: TRIANGLES,
         attributes: {
           POSITION: accessor(pos, 'VEC3', FLOAT, list.length * 4, { min, max, target: 34962 }),
           NORMAL: accessor(nrm, 'VEC3', FLOAT, list.length * 4, { target: 34962 }),
@@ -178,6 +195,39 @@ export function exportModel(model) {
         },
         indices: accessor(idx, 'SCALAR', UINT, list.length * 6, { target: 34963 }),
         material: material(part, kind),
+      });
+    }
+
+    // The line work: every silhouette and every crease, and nothing else.
+    //
+    // Without this a shelf inside a cabinet is invisible. It is the same
+    // material and the same colour as the sides around it, flat-shaded, with
+    // no shadow -- so its top face and the box interior come out the same
+    // tone and there is no edge to say where one stops. The software renderer
+    // drew these with hidden-line removal and that is most of what made a
+    // housing readable; the solid alone is not a drawing.
+    const segs = creases(rects);
+    if (segs.length) {
+      const lpos = new Float32Array(segs.length * 6);
+      const lidx = new Uint32Array(segs.length * 2);
+      const lmin = [Infinity, Infinity, Infinity], lmax = [-Infinity, -Infinity, -Infinity];
+      segs.forEach(([a, b], i) => {
+        [a, b].forEach((pt, k) => {
+          const o = (i * 2 + k) * 3;
+          for (let ax = 0; ax < 3; ax++) {
+            const m = pt[ax] * IN_TO_M;
+            lpos[o + ax] = m;
+            if (m < lmin[ax]) lmin[ax] = m;
+            if (m > lmax[ax]) lmax[ax] = m;
+          }
+        });
+        lidx.set([i * 2, i * 2 + 1], i * 2);
+      });
+      primitives.push({
+        mode: LINES,
+        attributes: { POSITION: accessor(lpos, 'VEC3', FLOAT, segs.length * 2, { min: lmin, max: lmax, target: 34962 }) },
+        indices: accessor(lidx, 'SCALAR', UINT, segs.length * 2, { target: 34963 }),
+        material: lineMaterial(),
       });
     }
 

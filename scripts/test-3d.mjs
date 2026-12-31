@@ -20,7 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { compute } from './lib/compute.mjs';
-import { catalog, buildModel, explode, rowBase, JOINTS } from './lib/parts3d.mjs';
+import { catalog, buildModel, explode, rowBase, prototypeCab, JOINTS } from './lib/parts3d.mjs';
 import { surface, bounds } from './lib/solid.mjs';
 import { STANDARDS } from './lib/defaults.mjs';
 import { exportModel } from './lib/gltf.mjs';
@@ -79,15 +79,22 @@ for (const id of ids) {
 // modelled as their own pieces. One alias: the cut list calls the slide
 // mounting cleats by one name and the model names them per drawer and hand.
 
+// The prototype is held to exactly the same standard as the nineteen it
+// rehearses -- same construction, same row names, so the same checks apply. It
+// is not in payload.cabinets, so it is paired with its model id by hand.
+const CARCASSES = [
+  ...(payload.cabinets || []).filter((c) => !c.box.type.diagonal).map((cab) => ({ cab, id: `${cab.id}-carcass` })),
+  ...(prototypeCab(payload) ? [{ cab: prototypeCab(payload), id: 'proto-carcass' }] : []),
+];
+
 const ALIAS = { 'Slide cleat': 'Slide mounting cleat' };
 const isCarcassRow = (name) => !/^(Door|Drawer)\b/.test(name);
 // rowBase is parts3d's own label -> cut-list-row reduction, imported rather
 // than restated so this test cannot drift from the mapping it is checking.
 const baseName = (label) => ALIAS[rowBase(label)] || rowBase(label);
 
-for (const cab of payload.cabinets || []) {
-  if (cab.box.type.diagonal) continue;
-  const model = models.get(`${cab.id}-carcass`);
+for (const { cab, id: modelId } of CARCASSES) {
+  const model = models.get(modelId);
   if (!model) continue;
 
   const want = new Map();
@@ -125,9 +132,8 @@ for (const cab of payload.cabinets || []) {
 
 const HOUSED = new Set(['Bottom', 'Bottom doubler', 'Top', 'Top stretcher', 'Hanging rail', 'Shelf', 'Centre partition']);
 
-for (const cab of payload.cabinets || []) {
-  if (cab.box.type.diagonal) continue;
-  const model = models.get(`${cab.id}-carcass`);
+for (const { cab, id: modelId } of CARCASSES) {
+  const model = models.get(modelId);
   if (!model) continue;
   const { width: W, height: H, depth: D, type } = cab.box;
   const t = STANDARDS.caseThickness, dd = STANDARDS.dadoDepth;

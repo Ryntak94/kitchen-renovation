@@ -9,8 +9,14 @@ extends Node3D
 ##
 ## Keys: 1-8 corner views · F K L R T U faces · G ghost · H hide · I isolate
 ##       E explode · V walk / orbit · WASD to walk
+##
+## The part list is multi-select, the way a file manager is: click one,
+## ctrl-click to add or drop one, shift-click for a range. Isolate and Ghost
+## rest then act on the whole selection, because the question at the bench is
+## usually about two or three parts meeting, not one part alone.
 
 const WOOD := preload("res://shaders/wood.gdshader")
+const LINE := preload("res://shaders/line.gdshader")
 
 # The same preset viewpoints as scripts/lib/views3d.mjs, so a view named here
 # and a view named there are the same view.
@@ -33,6 +39,8 @@ const FACES := [
 	{ "label": "Bottom", "az": 0.0, "el": -89.9, "key": KEY_U },
 ]
 
+const LINE_COLOUR := Color(0.09, 0.075, 0.06)
+
 var loader: ModelLoader
 var orbit: OrbitCamera
 var walk: WalkCamera
@@ -45,7 +53,8 @@ var rest: Array = []              # each part's un-exploded position
 var shaders: Array = []           # ShaderMaterials per part, for ghosting
 var hidden := {}
 var ghosted := {}
-var selected := -1
+var selection: Array[int] = []
+var base_colors: Array = []        # the unselected colour of every surface
 var exploding := 0.0
 
 # UI
@@ -136,7 +145,12 @@ func _build_ui() -> void:
 
 	part_list = ItemList.new()
 	part_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	part_list.item_selected.connect(_on_part)
+	# SELECT_MULTI is what gives ctrl-click and shift-click their usual
+	# meanings; Godot handles both modifiers itself, so there is no key
+	# handling here to get subtly wrong.
+	part_list.select_mode = ItemList.SELECT_MULTI
+	part_list.allow_reselect = true
+	part_list.multi_selected.connect(_on_multi)
 	left.add_child(part_list)
 
 	# middle: the stage. Nothing in it -- the 3D world shows through.
@@ -207,7 +221,7 @@ func _build_ui() -> void:
 	note_label = RichTextLabel.new()
 	note_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	note_label.fit_content = true
-	note_label.text = "Click a part in the list."
+	note_label.text = "Click a part. Ctrl-click to add one, shift-click for a range."
 	right.add_child(note_label)
 
 func _heading(text: String) -> Label:
@@ -275,10 +289,12 @@ func _open(id: String) -> void:
 	shaders = []
 	hidden.clear()
 	ghosted.clear()
-	selected = -1
+	selection.clear()
+	base_colors.clear()
 	_collect(root)
 	_apply_materials()
 	_fill_part_list()
+	_describe_selection()
 
 	subtitle.text = String(current.get("label", id))
 	for i in picker.item_count:
@@ -306,6 +322,7 @@ func _collect(node: Node) -> void:
 
 func _apply_materials() -> void:
 	shaders.resize(part_nodes.size())
+	base_colors.resize(part_nodes.size())
 	var parts: Array = current.get("parts", [])
 	for i in part_nodes.size():
 		var mi: MeshInstance3D = part_nodes[i]
@@ -313,7 +330,19 @@ func _apply_materials() -> void:
 		# rotate, the exporter claims no direction and neither does this.
 		var pinned := i < parts.size() and parts[i].get("grainAxis", null) != null
 		var mats: Array = []
+		var colours: Array = []
 		for s in mi.mesh.get_surface_count():
+			# The crease lines are their own PRIMITIVE_LINES surface. They get an
+			# unshaded material and are deliberately NOT collected into `mats`,
+			# so ghosting never fades them: a ghost is a part at 15% with its
+			# edges still at full strength, which is the only way you can see
+			# what is behind it AND still see what it is.
+			if mi.mesh.surface_get_primitive_type(s) == Mesh.PRIMITIVE_LINES:
+				var lm := ShaderMaterial.new()
+				lm.shader = LINE
+				lm.set_shader_parameter("line_color", LINE_COLOUR)
+				mi.set_surface_override_material(s, lm)
+				continue
 			var src := mi.mesh.surface_get_material(s)
 			var colour := Color(0.92, 0.82, 0.68)
 			var is_edge := false
@@ -329,12 +358,27 @@ func _apply_materials() -> void:
 			mat.set_shader_parameter("show_grain", pinned and not is_edge)
 			mi.set_surface_override_material(s, mat)
 			mats.append(mat)
+			colours.append(colour)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		base_colors[i] = colours
 		shaders[i] = mats
 
 ## Transparency lives in the shader's alpha and nowhere else. Setting
 ## GeometryInstance3D.transparency as well would fade the part twice and a
 ## ghost would come out at 0.07, not 0.15.
+## With more than one part selectable at a time, the list alone stops being
+## enough to say which is which -- so the selection is tinted in the view too.
+func _refresh_selection_look() -> void:
+	const ACCENT := Color(0.541, 0.353, 0.169)
+	for i in part_nodes.size():
+		if i >= base_colors.size() or base_colors[i] == null: continue
+		var on := selection.has(i)
+		var mats: Array = shaders[i]
+		var colours: Array = base_colors[i]
+		for s in mats.size():
+			var c: Color = colours[s]
+			(mats[s] as ShaderMaterial).set_shader_parameter("base_color", c.lerp(ACCENT, 0.42) if on else c)
+
 func _set_alpha(i: int, a: float) -> void:
 	for mat in shaders[i]:
 		(mat as ShaderMaterial).set_shader_parameter("alpha", a)
@@ -352,7 +396,7 @@ func _refresh_visibility() -> void:
 # ---- parts ---------------------------------------------------------------
 
 func _fill_part_list() -> void:
-	var keep := selected
+	var keep := selection.duplicate()
 	part_list.clear()
 	var parts: Array = current.get("parts", [])
 	for i in parts.size():
@@ -361,51 +405,84 @@ func _fill_part_list() -> void:
 		if hidden.has(i): marks += " ·hidden"
 		if ghosted.has(i): marks += " ·ghost"
 		part_list.add_item("%s%s" % [String(p.get("label", "?")), marks])
-	if keep >= 0 and keep < part_list.item_count:
-		part_list.select(keep)
+	# Rebuilding the list drops its selection, so put it back rather than
+	# making every hide or ghost also clear what you had picked.
+	for i in keep:
+		if i >= 0 and i < part_list.item_count:
+			part_list.select(i, false)
+	selection = keep
 
-func _on_part(i: int) -> void:
-	selected = i
-	var parts: Array = current.get("parts", [])
-	if i < 0 or i >= parts.size():
-		return
-	var p: Dictionary = parts[i]
-	var size: Array = p.get("sizeInches", [0, 0, 0])
-	var axes := ["across", "up", "deep"]
-	# "free" is a real answer, not a missing one: the cut list leaves grain open
-	# on every part nobody looks at so the nester can rotate it.
-	var grain_axis: Variant = p.get("grainAxis", null)
-	var grain := "not pinned — the nest may rotate it"
-	if grain_axis != null and int(grain_axis) >= 0 and int(grain_axis) < 3:
-		grain = "grain runs %s" % axes[int(grain_axis)]
-	note_label.text = "[b]%s[/b]\n%s\n%s\n\n%s" % [
-		String(p.get("label", "")),
-		"%s  x  %s  x  %s in" % [_frac(size[0]), _frac(size[1]), _frac(size[2])],
-		grain,
-		String(p.get("note", "")),
-	]
+func _on_multi(_index: int, _selected: bool) -> void:
+	selection.assign(part_list.get_selected_items())
+	_refresh_selection_look()
+	_describe_selection()
 	_update_hud()
+
+## One part: its size, its grain and its note. Several: what they have in
+## common, because a list of five notes is not something anyone reads.
+func _describe_selection() -> void:
+	var parts: Array = current.get("parts", [])
+	if selection.is_empty():
+		note_label.text = "Click a part. Ctrl-click to add one, shift-click for a range."
+		return
+	if selection.size() == 1:
+		var i: int = selection[0]
+		if i < 0 or i >= parts.size():
+			return
+		var p: Dictionary = parts[i]
+		var size: Array = p.get("sizeInches", [0, 0, 0])
+		note_label.text = "[b]%s[/b]\n%s\n%s\n\n%s" % [
+			String(p.get("label", "")),
+			"%s  x  %s  x  %s in" % [_frac(size[0]), _frac(size[1]), _frac(size[2])],
+			_grain_of(p),
+			String(p.get("note", "")),
+		]
+		return
+	var labels: Array[String] = []
+	var mats := {}
+	for i in selection:
+		if i < 0 or i >= parts.size(): continue
+		labels.append(String(parts[i].get("label", "?")))
+		mats[String(parts[i].get("material", "?"))] = true
+	note_label.text = "[b]%d parts selected[/b]\n%s\n\n%s" % [
+		selection.size(),
+		", ".join(mats.keys()),
+		"• " + "\n• ".join(labels),
+	]
+
+## "not pinned" is a real answer, not a missing one: the cut list leaves grain
+## open on every part nobody looks at so the nester can rotate it.
+func _grain_of(p: Dictionary) -> String:
+	var axes := ["across", "up", "deep"]
+	var grain_axis: Variant = p.get("grainAxis", null)
+	if grain_axis != null and int(grain_axis) >= 0 and int(grain_axis) < 3:
+		return "grain runs %s" % axes[int(grain_axis)]
+	return "not pinned — the nest may rotate it"
 
 func _show_all() -> void:
 	hidden.clear()
 	ghosted.clear()
 	_refresh_visibility()
 
+## Everything that is not selected goes away. With several selected this is the
+## useful one: two parts and the housing between them, nothing else in the way.
 func _isolate() -> void:
-	if selected < 0: return
+	if selection.is_empty(): return
 	hidden.clear()
 	ghosted.clear()
 	for i in part_nodes.size():
-		if i != selected:
+		if not selection.has(i):
 			hidden[i] = true
 	_refresh_visibility()
 
+## Everything that is not selected goes translucent. Same question as isolate,
+## asked the other way: keep the context, just stop it hiding the answer.
 func _ghost_rest() -> void:
-	if selected < 0: return
+	if selection.is_empty(): return
 	hidden.clear()
 	ghosted.clear()
 	for i in part_nodes.size():
-		if i != selected:
+		if not selection.has(i):
 			ghosted[i] = true
 	_refresh_visibility()
 
@@ -481,8 +558,9 @@ func _step(d: int) -> void:
 
 func _update_hud() -> void:
 	var shown := part_nodes.size() - hidden.size()
-	hud.text = "%s · %d of %d parts · az %d° el %d° · exploded %d%%%s" % [
+	hud.text = "%s · %d of %d parts%s · az %d° el %d° · exploded %d%%%s" % [
 		String(current.get("label", "")), shown, part_nodes.size(),
+		"" if selection.is_empty() else " · %d selected" % selection.size(),
 		roundi(orbit.azimuth), roundi(orbit.elevation), roundi(exploding * 100),
 		"  ·  walking" if walk.current else "",
 	]
@@ -531,8 +609,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				# things depending on where you are is a key you stop trusting.
 				mode_button.button_pressed = not walk.current
 
+## Toggle applies to everything selected, and uses the FIRST selected part to
+## decide which way: a mixed selection should end up all-on, not inverted
+## part by part, which is what a file manager does and what a hand expects.
 func _toggle(set_of: Dictionary) -> void:
-	if selected < 0: return
-	if set_of.has(selected): set_of.erase(selected)
-	else: set_of[selected] = true
+	if selection.is_empty(): return
+	var turning_on := not set_of.has(selection[0])
+	for i in selection:
+		if turning_on: set_of[i] = true
+		else: set_of.erase(i)
 	_refresh_visibility()
