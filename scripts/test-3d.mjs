@@ -20,7 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { compute } from './lib/compute.mjs';
-import { catalog, buildModel, explode } from './lib/parts3d.mjs';
+import { catalog, buildModel, explode, rowBase, JOINTS } from './lib/parts3d.mjs';
 import { surface, bounds } from './lib/solid.mjs';
 import { STANDARDS } from './lib/defaults.mjs';
 import { exportModel } from './lib/gltf.mjs';
@@ -81,12 +81,9 @@ for (const id of ids) {
 
 const ALIAS = { 'Slide cleat': 'Slide mounting cleat' };
 const isCarcassRow = (name) => !/^(Door|Drawer)\b/.test(name);
-// The model names repeated parts per hand or per position -- "Side, left",
-// "Adjustable shelf 2" -- where the cut list has one row and a quantity.
-const baseName = (label) => {
-  const base = label.split(',')[0].trim().replace(/\s+\d+$/, '');
-  return ALIAS[base] || base;
-};
+// rowBase is parts3d's own label -> cut-list-row reduction, imported rather
+// than restated so this test cannot drift from the mapping it is checking.
+const baseName = (label) => ALIAS[rowBase(label)] || rowBase(label);
 
 for (const cab of payload.cabinets || []) {
   if (cab.box.type.diagonal) continue;
@@ -96,7 +93,7 @@ for (const cab of payload.cabinets || []) {
   const want = new Map();
   for (const row of cab.parts || []) {
     if (!isCarcassRow(row.part)) continue;
-    const key = row.part.split(',')[0].trim().replace(/\s+\d+$/, '');
+    const key = rowBase(row.part);
     want.set(key, (want.get(key) || 0) + row.qty);
   }
   const got = new Map();
@@ -113,7 +110,7 @@ for (const cab of payload.cabinets || []) {
   // Thickness is the one dimension a housing is cut to, so a part drawn at
   // the wrong thickness is a dado cut to the wrong width.
   for (const p of model.parts) {
-    const row = (cab.parts || []).find((r) => r.part.split(',')[0].trim().replace(/\s+\d+$/, '') === baseName(p.label));
+    const row = (cab.parts || []).find((r) => rowBase(r.part) === baseName(p.label));
     if (!row) continue;
     const b = bounds(p.solid);
     const size = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0];
@@ -180,6 +177,24 @@ for (const cab of payload.cabinets || []) {
       fail(`${cab.id} carcass`, `bottom's underside is ${b.y0.toFixed(3)}" up; it must finish level with the sides' bottom edges`);
     }
   }
+}
+
+// ---- 3b: every joint close-up actually crops something ------------------
+//
+// A joint is the real assembly clipped to a box. Move a housing and a crop can
+// fall outside the part it was aimed at, leaving an empty scene -- which looks
+// like a working viewer showing nothing, the one failure you would not notice.
+
+for (const j of JOINTS) {
+  const model = models.get(j.id);
+  if (!model) { fail(j.id, 'the catalogue lists this joint but it did not build'); continue; }
+  if (!model.parts.length) { fail(j.id, 'crops to nothing -- no part survives the clip box'); continue; }
+  if (model.parts.length < 2) {
+    fail(j.id, `crops to a single part ("${model.parts[0].label}") -- a joint is where two parts meet`);
+  }
+  const vol = model.parts.reduce((a, p) => a + p.solid.reduce((v, b) =>
+    v + (b.x1 - b.x0) * (b.y1 - b.y0) * (b.z1 - b.z0), 0), 0);
+  if (vol < 0.01) fail(j.id, `crops to ${vol.toFixed(5)} cu in -- effectively empty`);
 }
 
 // ---- 4: exploding ---------------------------------------------------------

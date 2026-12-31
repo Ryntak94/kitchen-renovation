@@ -77,11 +77,19 @@ for (const id of ids) {
     const node = nodes[i];
     if (node.name !== part.label) fail(id, `node ${i} named "${node.name}", part is "${part.label}"`);
     const ex = node.extras || {};
-    for (const k of ['id', 'label', 'explode', 'edgeAxis', 'grainAxis', 'sizeInches']) {
+    for (const k of ['id', 'label', 'explode', 'edgeAxis', 'grain', 'grainAxis', 'sizeInches']) {
       if (ex[k] === undefined) fail(id, `node "${node.name}" extras missing ${k}`);
     }
     if (ex.id !== part.id) fail(id, `node "${node.name}" extras.id is ${ex.id}, part id is ${part.id}`);
-    if (ex.grainAxis === part.edgeAxis) fail(id, `node "${node.name}" grain runs through the sheet's thickness`);
+    // Grain is the cut list's call, not the exporter's. A part the nest may
+    // rotate must carry NO direction -- claiming one would be the exporter
+    // inventing a fact the plan deliberately left open.
+    if (ex.grain === 'length') {
+      if (ex.grainAxis === null) fail(id, `node "${node.name}" is pinned grain but exports no axis`);
+      else if (ex.grainAxis === part.edgeAxis) fail(id, `node "${node.name}" grain runs through the sheet's thickness`);
+    } else if (ex.grainAxis !== null) {
+      fail(id, `node "${node.name}" has grain "${ex.grain}" but exports axis ${ex.grainAxis}`);
+    }
     if (part.note && ex.note !== part.note) fail(id, `node "${node.name}" lost its note`);
 
     // Geometry: triangles match the solid's surface, in metres, in place.

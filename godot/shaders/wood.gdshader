@@ -14,7 +14,10 @@
 //   the same way it would look wrong in the room.
 
 shader_type spatial;
-render_mode blend_mix, cull_back, diffuse_lambert, specular_disabled, depth_prepass_alpha;
+// depth_draw_opaque, not depth_prepass_alpha: a prepass is for cutouts, and it
+// would let a ghosted part keep writing depth and so keep hiding the housing
+// behind it -- which is the one thing ghosting exists to show.
+render_mode blend_mix, cull_back, diffuse_lambert, specular_disabled, depth_draw_opaque;
 
 uniform vec4 base_color : source_color = vec4(0.92, 0.82, 0.68, 1.0);
 uniform float alpha : hint_range(0.0, 1.0) = 1.0;

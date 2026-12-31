@@ -40,16 +40,12 @@ jobs:
       # The plan itself: site/data.js and site/models/*.glb. The models are
       # what the viewer loads at runtime, so this has to run before the export
       # and its output has to be deployed alongside it.
-      - name: Build the plan
-        run: |
-          node scripts/validate.mjs || true
-          node scripts/build.mjs
-
+      # npm run check is validate + build + every test, in one place, so this
+      # job and a local run cannot drift into checking different things.
+      # validate.mjs exits non-zero on a layout ERROR, and a layout error means
+      # the published plan would be wrong -- so it fails the build.
       - name: Check
-        run: |
-          node scripts/test-render.mjs
-          node scripts/test-3d.mjs
-          node scripts/test-gltf.mjs
+        run: npm run check
 
       - name: Install Godot ${{ env.GODOT_VERSION }}
         run: |

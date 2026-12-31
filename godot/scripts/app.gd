@@ -306,8 +306,12 @@ func _collect(node: Node) -> void:
 
 func _apply_materials() -> void:
 	shaders.resize(part_nodes.size())
+	var parts: Array = current.get("parts", [])
 	for i in part_nodes.size():
 		var mi: MeshInstance3D = part_nodes[i]
+		# Grain is only drawn where the cut list PINS it. On a part the nest may
+		# rotate, the exporter claims no direction and neither does this.
+		var pinned := i < parts.size() and parts[i].get("grainAxis", null) != null
 		var mats: Array = []
 		for s in mi.mesh.get_surface_count():
 			var src := mi.mesh.surface_get_material(s)
@@ -322,7 +326,7 @@ func _apply_materials() -> void:
 			mat.set_shader_parameter("alpha", 1.0)
 			# A sawn edge has no face grain to show -- what you would see there
 			# is end grain, and drawing long lines across it would be a lie.
-			mat.set_shader_parameter("show_grain", not is_edge)
+			mat.set_shader_parameter("show_grain", pinned and not is_edge)
 			mi.set_surface_override_material(s, mat)
 			mats.append(mat)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -368,11 +372,16 @@ func _on_part(i: int) -> void:
 	var p: Dictionary = parts[i]
 	var size: Array = p.get("sizeInches", [0, 0, 0])
 	var axes := ["across", "up", "deep"]
-	var grain := int(p.get("grainAxis", -1))
-	note_label.text = "[b]%s[/b]\n%s\ngrain runs %s\n\n%s" % [
+	# "free" is a real answer, not a missing one: the cut list leaves grain open
+	# on every part nobody looks at so the nester can rotate it.
+	var grain_axis: Variant = p.get("grainAxis", null)
+	var grain := "not pinned — the nest may rotate it"
+	if grain_axis != null and int(grain_axis) >= 0 and int(grain_axis) < 3:
+		grain = "grain runs %s" % axes[int(grain_axis)]
+	note_label.text = "[b]%s[/b]\n%s\n%s\n\n%s" % [
 		String(p.get("label", "")),
 		"%s  x  %s  x  %s in" % [_frac(size[0]), _frac(size[1]), _frac(size[2])],
-		axes[grain] if grain >= 0 and grain < 3 else "free",
+		grain,
 		String(p.get("note", "")),
 	]
 	_update_hud()
@@ -427,16 +436,22 @@ func _view(az: float, el: float) -> void:
 	orbit.apply()
 	_update_hud()
 
-func _fit() -> void:
+## The box around what is currently drawn. Returns a zero-size AABB when
+## nothing is, so callers can test size rather than carry a "found any" flag.
+func _merged_aabb(skip_hidden: bool) -> AABB:
 	var box := AABB()
 	var first := true
 	for i in part_nodes.size():
-		if hidden.has(i): continue
+		if skip_hidden and hidden.has(i): continue
 		var mi: MeshInstance3D = part_nodes[i]
 		var b := mi.global_transform * mi.get_aabb()
 		box = b if first else box.merge(b)
 		first = false
-	if first:
+	return box
+
+func _fit() -> void:
+	var box := _merged_aabb(true)
+	if box.size == Vector3.ZERO:
 		return
 	orbit.frame_aabb(box)
 
@@ -445,13 +460,8 @@ func _set_walking(on: bool) -> void:
 	orbit.current = not on
 	mode_button.text = "Back to orbit" if on else "Walk the room"
 	if on:
-		var box := AABB()
-		var first := true
-		for mi in part_nodes:
-			var b: AABB = (mi as MeshInstance3D).global_transform * (mi as MeshInstance3D).get_aabb()
-			box = b if first else box.merge(b)
-			first = false
-		if not first:
+		var box := _merged_aabb(false)
+		if box.size != Vector3.ZERO:
 			walk.place(box.get_center() + Vector3(0, 0, maxf(box.size.z, 1.0) * 1.5), 180.0)
 	_update_hud()
 

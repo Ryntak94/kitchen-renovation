@@ -12,6 +12,7 @@
 // near/far planes are all tuned for metres.
 
 import { surface, corners, normal, bounds } from './solid.mjs';
+import { EXPLODE_FRACTION } from './parts3d.mjs';
 
 export const IN_TO_M = 0.0254;
 
@@ -28,25 +29,36 @@ const toLinear = (c) => {
 const U = [1, 2, 0], V = [2, 0, 1];
 
 /**
- * The axis the grain runs along: the part's longest dimension that is not the
- * sheet's thickness. On every part in this plan that reproduces the cut list's
- * own pinning -- a side's grain stands up, a drawer-box side's runs with the
- * depth, a back's runs across unless the box is taller than a sheet is wide,
- * in which case the long way IS up and this returns Y for the same reason the
- * cut list does.
+ * The axis the grain runs along, or null where the cut list does not pin it.
+ *
+ * The cut list owns grain, so this reads its verdict rather than working one
+ * out: `grain: 'length'` means pinned and the row's `length` IS the grain
+ * direction, so the axis is whichever of the part's dimensions that length
+ * matches. `grain: 'any'` means the nester may rotate the part, and a drawing
+ * that claimed a direction for it would be inventing one -- on this kitchen
+ * that is the bottoms, the tops, the stretchers, the rails, the slide cleats
+ * and the toe kicks, which is most of a carcass.
+ *
+ * Null also where no cut-list row was found, for the same reason: no claim is
+ * better than a guess that looks like a fact.
  */
 export function grainAxis(part) {
+  if (part.grain !== 'length') return null;
   const b = bounds(part.solid);
   const size = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0];
   const thickness = part.edgeAxis !== undefined
     ? part.edgeAxis
     : size.indexOf(Math.min(...size));
-  let best = -1, bestLen = -Infinity;
-  for (let a = 0; a < 3; a++) {
-    if (a === thickness) continue;
-    if (size[a] > bestLen) { bestLen = size[a]; best = a; }
+  const candidates = [0, 1, 2].filter((a) => a !== thickness);
+  // The row's length, matched against the part as drawn. A housed part is cut
+  // to its housed length, which is the figure the row carries, so this hits.
+  if (part.grainLength != null) {
+    const hit = candidates.find((a) => Math.abs(size[a] - part.grainLength) < 0.01);
+    if (hit !== undefined) return hit;
   }
-  return best;
+  // Cropped for a joint close-up, so the length no longer measures: fall back
+  // to the long way, which is what the row meant on the uncropped part.
+  return candidates.reduce((best, a) => (size[a] > size[best] ? a : best), candidates[0]);
 }
 
 // ---- buffer assembly -----------------------------------------------------
@@ -113,7 +125,6 @@ export function exportModel(model) {
   for (const part of model.parts) {
     const rects = surface(part.solid);
     const gAxis = grainAxis(part);
-    const b = bounds(part.solid);
 
     // Faces perpendicular to the thickness axis are the sheet's two faces;
     // every other face is a sawn edge and reads darker. Same rule the software
@@ -173,39 +184,12 @@ export function exportModel(model) {
     const mesh = json.meshes.length;
     json.meshes.push({ name: part.label, primitives });
     const node = json.nodes.length;
-    json.nodes.push({
-      name: part.label,
-      mesh,
-      extras: {
-        id: part.id,
-        label: part.label,
-        material: part.mat,
-        explode: part.explode || [0, 0, 0],
-        edgeAxis: part.edgeAxis ?? null,
-        grainAxis: gAxis,
-        sizeInches: [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0],
-        ...(part.qty ? { qty: part.qty } : {}),
-        ...(part.note ? { note: part.note } : {}),
-      },
-    });
+    json.nodes.push({ name: part.label, mesh, extras: partExtras(part) });
     json.scenes[0].nodes.push(node);
   }
 
-  // Everything the app needs to reproduce explode() exactly rather than
-  // approximate it: offset = explode * explodeUnit * amount.
-  const all = bounds(model.parts.flatMap((p) => p.solid));
   json.scenes[0].name = model.id;
-  json.scenes[0].extras = {
-    id: model.id,
-    label: model.label,
-    subtitle: model.subtitle || null,
-    kind: model.kind || null,
-    unit: 'metre',
-    explodeUnit: 0.55 * Math.max(all.x1 - all.x0, all.y1 - all.y0, all.z1 - all.z0) * IN_TO_M,
-    explodeDefault: model.explodeDefault ?? 0,
-    view: model.view || { azimuth: 35, elevation: 25 },
-    boundsInches: all,
-  };
+  json.scenes[0].extras = modelExtras(model);
 
   const bin = buf.concat();
   json.buffers.push({ byteLength: bin.byteLength });
@@ -245,6 +229,45 @@ export const fileFor = (id) => `${id}.glb`;
 export const metaFor = (id) => `${id}.json`;
 
 /**
+ * What the app needs about the model as a whole. One definition, used by both
+ * the GLB's scene extras and the sidecar, because two copies of
+ * `0.55 * longest dimension` would be two chances to disagree with
+ * parts3d.mjs's explode().
+ */
+export function modelExtras(model) {
+  const all = bounds(model.parts.flatMap((p) => p.solid));
+  return {
+    id: model.id,
+    label: model.label,
+    subtitle: model.subtitle || null,
+    kind: model.kind || null,
+    unit: 'metre',
+    // offset = explode * explodeUnit * amount, which is explode() exactly.
+    explodeUnit: EXPLODE_FRACTION * Math.max(all.x1 - all.x0, all.y1 - all.y0, all.z1 - all.z0) * IN_TO_M,
+    explodeDefault: model.explodeDefault ?? 0,
+    view: model.view || { azimuth: 35, elevation: 25 },
+    boundsInches: all,
+  };
+}
+
+/** What the app needs about one part. */
+export function partExtras(part) {
+  const b = bounds(part.solid);
+  return {
+    id: part.id,
+    label: part.label,
+    material: part.mat,
+    explode: part.explode || [0, 0, 0],
+    edgeAxis: part.edgeAxis ?? null,
+    grain: part.grain ?? null,
+    grainAxis: grainAxis(part),
+    sizeInches: [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0],
+    qty: part.qty ?? null,
+    note: part.note || null,
+  };
+}
+
+/**
  * The same per-part information the GLB carries in node extras, as a sidecar.
  *
  * The GLB keeps its extras because that is where another tool would look for
@@ -253,30 +276,5 @@ export const metaFor = (id) => `${id}.json`;
  * extras -- an assumption that would be invisible here and break on upgrade.
  */
 export function exportMeta(model) {
-  const all = bounds(model.parts.flatMap((p) => p.solid));
-  return {
-    id: model.id,
-    label: model.label,
-    subtitle: model.subtitle || null,
-    kind: model.kind || null,
-    unit: 'metre',
-    explodeUnit: 0.55 * Math.max(all.x1 - all.x0, all.y1 - all.y0, all.z1 - all.z0) * IN_TO_M,
-    explodeDefault: model.explodeDefault ?? 0,
-    view: model.view || { azimuth: 35, elevation: 25 },
-    boundsInches: all,
-    parts: model.parts.map((part) => {
-      const b = bounds(part.solid);
-      return {
-        id: part.id,
-        label: part.label,
-        material: part.mat,
-        explode: part.explode || [0, 0, 0],
-        edgeAxis: part.edgeAxis ?? null,
-        grainAxis: grainAxis(part),
-        sizeInches: [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0],
-        qty: part.qty ?? null,
-        note: part.note || null,
-      };
-    }),
-  };
+  return { ...modelExtras(model), parts: model.parts.map(partExtras) };
 }

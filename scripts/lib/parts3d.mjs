@@ -9,6 +9,11 @@
 // from the back of the box (z = 0) forward toward the room.
 
 import { bx, at, cut, move, bounds, clip } from './solid.mjs';
+
+// How far a part travels at full explode, as a fraction of the model's longest
+// dimension. gltf.mjs exports it so the Godot app reproduces these offsets
+// rather than approximating them.
+export const EXPLODE_FRACTION = 0.55;
 import { STANDARDS } from './defaults.mjs';
 
 // Maple, unfinished, everywhere -- so parts are told apart by sheet face
@@ -25,6 +30,36 @@ let seq = 0;
 function part(label, solid, mat, edgeAxis, explode, note, extra = {}) {
   return { id: `p${++seq}`, label, solid, mat: mat.name, color: mat.color, edge: mat.edge, edgeAxis, explode, note, ...extra };
 }
+
+/**
+ * The cut list's own verdict on grain, by row name. Not a derivation -- the
+ * cut list owns grain the same way it owns every other dimension here, and a
+ * drawing that works it out again is a second opinion waiting to disagree.
+ *
+ *   'length'  pinned. The row's `length` IS the grain direction.
+ *   'any'     free, so the nester may rotate it -- this drawing must not
+ *             claim a direction for it.
+ *
+ * Applied to a finished parts list rather than threaded through 27 part()
+ * calls, so the solid arithmetic above stays untouched.
+ */
+function tagGrain(parts, cab, rows) {
+  for (const p of parts) {
+    // The model names repeated parts per hand or per position -- "Side, left",
+    // "Adjustable shelf 2" -- where the cut list has one row and a quantity.
+    const base = rowBase(p.label);
+    // Wall boxes name their two rails in the cut list; base boxes have one row
+    // called just "Hanging rail". Try the mapped row, then the label itself.
+    const row = findPart(cab, rows[base]) || findPart(cab, p.label);
+    if (!row) continue;
+    p.grain = row.grain ?? null;
+    p.grainLength = row.length ?? null;
+  }
+  return parts;
+}
+
+/** A model part's label reduced to the cut-list row name it belongs to. */
+export const rowBase = (label) => label.split(',')[0].trim().replace(/\s+\d+$/, '');
 
 const findPart = (cab, name) => (cab.parts || []).find((p) => p.part === name);
 const hasPart = (cab, name) => Boolean(findPart(cab, name));
@@ -181,6 +216,13 @@ export function carcassModel(cab, std = STANDARDS) {
       { kick: true }));
   }
 
+  tagGrain(parts, cab, {
+    'Side': 'Side', 'Bottom': 'Bottom', 'Bottom doubler': 'Bottom doubler',
+    'Top': 'Top', 'Top stretcher': 'Top stretcher, front', 'Hanging rail': 'Hanging rail',
+    'Back': 'Back', 'Adjustable shelf': 'Adjustable shelf', 'Shelf nosing': 'Shelf nosing',
+    'Slide cleat': 'Slide mounting cleat', 'Toe kick skin': 'Toe kick skin',
+  });
+
   return {
     kind: 'carcass',
     view: { azimuth: -32, elevation: 22 },
@@ -251,6 +293,12 @@ export function drawerBoxModel(cab, front, std = STANDARDS) {
     PLY_THIN, 1, [0, -1, 0],
     `${bottomT}" ply, rabbeted on its TOP face all round to a ${bTongue}" tongue. The tongue sits in the same ${bTongue}" groove, ${bottomT}" up from the bottom edge, so the underside stays flush with the groove shoulder and in one plane -- a full-thickness ${bottomT}" groove would cut a ${th}" side in half. Grain front to back, the long way across the span.`));
 
+  const pfx = front.label.replace(' front', '');
+  tagGrain(parts, cab, {
+    'Drawer side': `${pfx} side`, 'Drawer front': `${pfx} front/back`,
+    'Drawer back': `${pfx} front/back`, 'Drawer bottom': `${pfx} bottom`,
+  });
+
   return {
     kind: 'drawer',
     view: { azimuth: -32, elevation: 26 },
@@ -301,6 +349,11 @@ export function fivePieceModel(cab, front, std = STANDARDS) {
     : [bx(px0, py0, z0, px0 + g.panelW, py0 + g.panelH, z1)];
   parts.push(part('Panel', panelSolid, PLY_THIN, 2, [0, 0, 1],
     `${panelT}" maple ply, ${g.panelW}" x ${g.panelH}", floating in the groove with ${std.panelGap}" of total clearance. Recessed ${recess}" from the front face -- the groove fixes that, whatever thickness goes in it.`));
+
+  tagGrain(parts, cab, {
+    'Stile': `${front.label} stile`, 'Top rail': `${front.label} top rail`,
+    'Bottom rail': `${front.label} bottom rail`, 'Panel': `${front.label} panel`,
+  });
 
   return {
     kind: 'front',
@@ -436,7 +489,7 @@ function jointModel(payload, j, std) {
 export function explode(model, amount) {
   if (!amount) return model.parts;
   const b = bounds(model.parts.flatMap((p) => p.solid));
-  const k = amount * 0.55 * Math.max(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0);
+  const k = amount * EXPLODE_FRACTION * Math.max(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0);
   return model.parts.map((p) => {
     const [dx, dy, dz] = p.explode || [0, 0, 0];
     if (!dx && !dy && !dz) return p;

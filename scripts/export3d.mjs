@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { compute } from './lib/compute.mjs';
-import { catalog, buildModel, JOINTS } from './lib/parts3d.mjs';
+import { catalog, buildModel } from './lib/parts3d.mjs';
 import { exportModel, exportMeta, fileFor, metaFor } from './lib/gltf.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -27,7 +27,6 @@ export function exportAll(payload, outDir, only = null) {
     if (f.endsWith('.glb') || f.endsWith('.json')) fs.unlinkSync(path.join(outDir, f));
   }
 
-  const noteFor = new Map(JOINTS.map((j) => [j.id, j.note]));
   const groups = [];
   let files = 0, bytes = 0, nodes = 0;
 
@@ -48,7 +47,7 @@ export function exportAll(payload, outDir, only = null) {
         meta: metaFor(it.id),
         parts: model.parts.length,
         bytes: glb.byteLength,
-        note: it.note || noteFor.get(it.id) || model.subtitle || null,
+        note: it.note || model.subtitle || null,
         view: model.view || null,
       });
     }

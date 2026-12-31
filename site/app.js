@@ -38,6 +38,22 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const view3d = (id, text = '3D') =>
   `<a class="pill link3d" href="viewer/?model=${encodeURIComponent(id)}" title="Open ${esc(id)} in the 3D viewer">${esc(text)}</a>`;
 const slug3d = (label) => String(label).replace(/\s+/g, '-');
+// The two diagonal corner boxes are butted throughout and parts3d.mjs does not
+// model them, so nothing in the plan may link to one. Stated once rather than
+// re-tested at every link site.
+const modelled3d = (cab) => cab.type !== 'corner';
+
+// Which joint close-ups a build note is about. A note that explains a joint
+// should be able to point at it; this is the mapping the ticket's own example
+// asked for ("the Build-notes locking-rabbet section can point at the locking
+// rabbet"). Ids are the ones in parts3d.mjs's JOINTS, and npm run test fails
+// if any of them stops existing.
+const NOTE_JOINTS = {
+  'carcass-fasteners': ['joint-bottom-dado', 'joint-bottom-front-corner', 'joint-top-notch',
+    'joint-back-rabbet', 'joint-wall-rail-notch', 'joint-wall-back-groove'],
+  'drawer-boxes': ['joint-locking-rabbet', 'joint-drawer-bottom'],
+  'spray': ['joint-cope-and-stick'],
+};
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const plural = (n, s, p) => `${n} ${n === 1 ? s : (p || s + 's')}`;
 
@@ -757,7 +773,7 @@ addTab('cabinets', 'Cabinets', () => {
       <span class="pill">${esc(cab.type)}</span>
       <span class="pill">${frm(cab.box.width)} × ${frm(cab.box.height)} × ${frm(cab.box.depth)}</span>
       ${cab.exposedEnds ? '<span class="pill warn">exposed end</span>' : ''}
-      ${cab.type === 'corner' ? '' : view3d(`${cab.id}-carcass`, '3D carcass')}</h2>`;
+      ${modelled3d(cab) ? view3d(`${cab.id}-carcass`, '3D carcass') : ''}</h2>`;
     if (cab.notes) h += `<p class="dim">${esc(cab.notes)}</p>`;
     h += `<div class="grid2">`;
     h += `<div class="drawing">${cabinetFrontSvg(cab)}</div>`;
@@ -770,13 +786,13 @@ addTab('cabinets', 'Cabinets', () => {
     if (cab.fronts.length) {
       h += `<div class="card"><h4>Fronts, top to bottom</h4>${tableHtml([
         { h: 'Front', get: (f) => esc(f.label) + (f.count > 1 ? ` ×${f.count}` : '')
-            + (cab.type === 'corner' ? '' : ' ' + view3d(`${cab.id}-${slug3d(f.label)}`)) },
+            + (modelled3d(cab) ? ' ' + view3d(`${cab.id}-${slug3d(f.label)}`) : '') },
         { h: 'Size', n: true, get: (f) => `${frm(f.width)} × ${frm(f.height)}` },
         { h: 'Panel', n: true, get: (f) => f.build === 'slab' ? '<span class="pill">flat panel</span>'
             : f.geometry ? `${frm(f.geometry.panelW)} × ${frm(f.geometry.panelH)}` : '—' },
         { h: 'Drawer box', n: true, get: (f) => f.drawerBox
             ? `${frm(f.drawerBox.width)} × ${frm(f.drawerBox.depth)} × ${frm(f.drawerBox.height)}`
-              + (cab.type === 'corner' ? '' : ' ' + view3d(`${cab.id}-${slug3d(f.label)}-box`))
+              + (modelled3d(cab) ? ' ' + view3d(`${cab.id}-${slug3d(f.label)}-box`) : '')
             : '—' },
       ], cab.fronts)}</div>`;
     }
@@ -2448,7 +2464,8 @@ addTab('notes', 'Build notes', () => {
     `<a class="jump" href="#notes/note-${esc(s.id)}">${esc(s.title)}</a>`).join('') + `</div>`;
 
   for (const s of notes) {
-    h += `<h2 id="note-${esc(s.id)}">${esc(s.title)}</h2>`;
+    h += `<h2 id="note-${esc(s.id)}">${esc(s.title)}
+      ${(NOTE_JOINTS[s.id] || []).map((j) => view3d(j, j.replace(/^joint-/, '').replace(/-/g, ' '))).join(' ')}</h2>`;
     if (s.lede) h += `<p class="lede">${esc(s.lede)}</p>`;
     h += tableHtml([
       { h: '', get: (r) => `<strong>${esc(r[0])}</strong>` },

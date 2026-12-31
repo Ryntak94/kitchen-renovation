@@ -26,9 +26,6 @@ func _ready() -> void:
 		# In the editor and in a desktop build, read them off disk.
 		_base = ProjectSettings.globalize_path("res://").path_join("../site/models/").simplify_path()
 
-func base_url() -> String:
-	return _base
-
 ## Raw bytes for one file in site/models/. Awaits on the web.
 func fetch(name: String) -> PackedByteArray:
 	if _http == null:

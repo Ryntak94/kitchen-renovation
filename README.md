@@ -148,11 +148,26 @@ tall cabinets get doors and shelves.
 
 ## The 3D viewer
 
-<http://localhost:4173/viewer.html>, or the **3D viewer** button in the
-sidebar. Drag to spin, shift-drag to pan, wheel to zoom, and a slider pulls
-the parts apart. It is a viewer, not CAD: nothing here can be edited, and
-that is the point — the geometry comes from the plan, so it cannot disagree
-with the cut list.
+<http://localhost:4173/viewer/>, or the **3D viewer** button in the sidebar.
+Drag to spin, shift-drag to pan, wheel to zoom, and a slider pulls the parts
+apart. It is a viewer, not CAD: nothing here can be edited, and that is the
+point — the geometry comes from the plan, so it cannot disagree with the cut
+list.
+
+| Key | |
+|---|---|
+| `1`–`8` | the eight corner views |
+| `F K L R T U` | the six square-on faces |
+| `E` | explode / collapse |
+| `G` | ghost the selected part — translucent, not hidden |
+| `H` | hide it |
+| `I` | isolate it |
+| `V` | walk camera / orbit camera. In walk, `WASD` moves at eye height and passes through anything; there is nothing to collide with on purpose. |
+
+Grain is drawn only on parts the cut list **pins** it on. On a part marked
+`grain: 'any'` — the bottoms, tops, stretchers, rails, slide cleats and toe
+kicks, which is most of a carcass — the nester may rotate it, so the viewer
+claims no direction and says so.
 
 **Eight perspectives, not 8^3.** A viewing direction has two degrees of
 freedom, not three: where the camera sits on a sphere around the part. A
@@ -177,8 +192,8 @@ same joint, so a close-up cannot drift from the cabinet it came out of.
 
 ### How it is built
 
-Four modules, all dependency-free and all shared between the browser and the
-command line, so a drawing can be checked without a browser:
+Five modules, all dependency-free, so a drawing can be checked without a
+browser:
 
 | File | What it is |
 |---|---|
@@ -242,10 +257,21 @@ Pages cannot send custom headers at all. Nothing here needs threads.
 publishes `site/` to Pages; the export itself is never committed, because it is
 15–25 MB a build against a 1.8 MB repo.
 
-**Deep links.** Every cabinet heading, front and drawer box on the Cabinets tab
-carries a link to `viewer/?model=<id>`, and the app reads that query at startup.
-`npm run test` fails if any of those ids is not in the catalogue, so a link
-cannot point at a model the viewer could not open.
+**Deep links.** Every cabinet heading, front and drawer box on the Cabinets
+tab, and every build note that explains a joint, carries a link to
+`viewer/?model=<id>`, and the app reads that query at startup. `npm run test`
+fails if any of those 65 ids is not in the catalogue, so a link cannot point at
+a model the viewer could not open.
+
+**One thing has not been ported.** The software renderer drew depth-tested
+**lines** — every silhouette and every crease, with hidden-line removal — and
+that is most of what makes a dado legible in a still drawing. The Godot app has
+no line pass at all yet, so parts read as shaded solids and the ticket's
+"edges still drawn at full strength" under a ghost is not met. The geometry for
+it already exists (`creases()` in `solid.mjs`); what is missing is getting it
+to the app, which glTF's own LINES primitive mode may not survive Godot's
+importer. **Close this before deleting `viewer.html`** — until it is closed,
+the old viewer still shows you something the new one cannot.
 
 [#1]: https://github.com/Ryntak94/kitchen-renovation/issues/1
 
