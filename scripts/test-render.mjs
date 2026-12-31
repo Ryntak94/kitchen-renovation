@@ -157,5 +157,28 @@ for (const tabId of names) {
 }
 if (subCount && !subFailures) console.log(`  ok  ${subCount} sub-tabs render and own their anchors`);
 
+// --- every 3D deep link points at a model the viewer can actually open ----
+// The plan links into the viewer at a specific cabinet, front, drawer box or
+// joint. Those ids are built in app.js from labels, and the catalogue builds
+// them in parts3d.mjs from the same labels -- two places, so this is where
+// they are made to agree. A link to a model that does not exist would open the
+// viewer on an error, at the bench.
+const { catalog } = await import('./lib/parts3d.mjs');
+const known = new Set(catalog(vm.runInContext('K', ctx)).flatMap((g) => g.items.map((i) => i.id)));
+const linked = new Set();
+for (const tabId of names) {
+  const html = renderTab(tabId) || '';
+  for (const m of html.matchAll(/viewer\/\?model=([^"'&]+)/g)) linked.add(decodeURIComponent(m[1]));
+}
+let deepFailures = 0;
+for (const id of linked) {
+  if (!known.has(id)) {
+    deepFailures++;
+    console.log(`  FAIL 3D link -> "${id}" : the catalogue has no such model`);
+  }
+}
+if (!linked.size) console.log('  --  no 3D deep links rendered');
+else if (!deepFailures) console.log(`  ok  ${linked.size} 3D deep links all resolve`);
+
 console.log(`\n${names.length - failures}/${names.length} tabs rendered, ${Math.round(totalBytes / 1024)} KB total`);
-process.exit(failures + linkFailures + hashFailures + subFailures ? 1 : 0);
+process.exit(failures + linkFailures + hashFailures + subFailures + deepFailures ? 1 : 0);

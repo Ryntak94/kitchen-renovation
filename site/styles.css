@@ -380,3 +380,12 @@ tr.flash td { background-color: var(--accent-soft); animation: flashTarget 2.4s 
   nav.side .brand span { font-size: .7rem; }
   input.meas { width: 4.5rem; }
 }
+
+/* A link into the 3D viewer, sitting inline among the pills it looks like. */
+.link3d {
+  text-decoration: none;
+  border-color: var(--accent);
+  color: var(--accent);
+  white-space: nowrap;
+}
+.link3d:hover { background: var(--accent); color: var(--bg); }

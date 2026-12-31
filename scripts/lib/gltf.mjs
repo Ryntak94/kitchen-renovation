@@ -1,0 +1,282 @@
+// glTF 2.0 export: the contract between this modeller and the Godot app.
+//
+// Godot renders; Node still owns the geometry. So nothing here invents a shape
+// -- every triangle comes out of solid.mjs's own boundary extraction, and every
+// number a shop would read (part label, note, explode vector, sheet face vs
+// sawn edge, grain direction, size in inches) rides along in node extras so the
+// app can show it without recomputing it.
+//
+// Axes line up already: the model is X across, Y up, Z from the back forward,
+// which is glTF's Y-up right-handed convention. Only the unit changes --
+// inches to metres -- because an engine's lighting, shadow bias and camera
+// near/far planes are all tuned for metres.
+
+import { surface, corners, normal, bounds } from './solid.mjs';
+
+export const IN_TO_M = 0.0254;
+
+const MAGIC = 0x46546c67, JSON_CHUNK = 0x4e4f534a, BIN_CHUNK = 0x004e4942;
+const FLOAT = 5126, UINT = 5125;
+
+// glTF baseColorFactor is linear; the renderer's palette is sRGB.
+const toLinear = (c) => {
+  const s = c / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+};
+
+// In-plane axes of a rect, matching solid.mjs's cyclic convention.
+const U = [1, 2, 0], V = [2, 0, 1];
+
+/**
+ * The axis the grain runs along: the part's longest dimension that is not the
+ * sheet's thickness. On every part in this plan that reproduces the cut list's
+ * own pinning -- a side's grain stands up, a drawer-box side's runs with the
+ * depth, a back's runs across unless the box is taller than a sheet is wide,
+ * in which case the long way IS up and this returns Y for the same reason the
+ * cut list does.
+ */
+export function grainAxis(part) {
+  const b = bounds(part.solid);
+  const size = [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0];
+  const thickness = part.edgeAxis !== undefined
+    ? part.edgeAxis
+    : size.indexOf(Math.min(...size));
+  let best = -1, bestLen = -Infinity;
+  for (let a = 0; a < 3; a++) {
+    if (a === thickness) continue;
+    if (size[a] > bestLen) { bestLen = size[a]; best = a; }
+  }
+  return best;
+}
+
+// ---- buffer assembly -----------------------------------------------------
+
+class Buf {
+  constructor() { this.parts = []; this.length = 0; }
+  // Everything written here is 4 bytes wide, so views stay naturally aligned.
+  add(typed) {
+    const bytes = new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength);
+    const offset = this.length;
+    this.parts.push(bytes);
+    this.length += bytes.byteLength;
+    return offset;
+  }
+  concat() {
+    const out = new Uint8Array(this.length);
+    let at = 0;
+    for (const p of this.parts) { out.set(p, at); at += p.byteLength; }
+    return out;
+  }
+}
+
+/**
+ * One model -> one GLB. Every part is its own node, so the app can hide,
+ * ghost or explode any one of them without touching the others.
+ */
+export function exportModel(model) {
+  const json = {
+    asset: { version: '2.0', generator: 'kitchen-renovation/scripts/lib/gltf.mjs' },
+    scene: 0,
+    scenes: [{ nodes: [], extras: {} }],
+    nodes: [], meshes: [], materials: [], accessors: [], bufferViews: [], buffers: [],
+  };
+  const buf = new Buf();
+  const materialIndex = new Map();
+
+  const material = (part, kind) => {
+    const key = `${part.mat}-${kind}`;
+    if (materialIndex.has(key)) return materialIndex.get(key);
+    const rgb = kind === 'face' ? part.color : part.edge;
+    const i = json.materials.length;
+    json.materials.push({
+      name: key,
+      pbrMetallicRoughness: {
+        baseColorFactor: [...rgb.map(toLinear), 1],
+        metallicFactor: 0,
+        roughnessFactor: kind === 'face' ? 0.62 : 0.78,
+      },
+      doubleSided: false,
+    });
+    materialIndex.set(key, i);
+    return i;
+  };
+
+  const accessor = (typed, type, componentType, count, extra = {}) => {
+    const byteOffset = buf.add(typed);
+    const view = json.bufferViews.length;
+    json.bufferViews.push({ buffer: 0, byteOffset, byteLength: typed.byteLength, ...(extra.target ? { target: extra.target } : {}) });
+    const i = json.accessors.length;
+    json.accessors.push({ bufferView: view, componentType, count, type, ...(extra.min ? { min: extra.min, max: extra.max } : {}) });
+    return i;
+  };
+
+  for (const part of model.parts) {
+    const rects = surface(part.solid);
+    const gAxis = grainAxis(part);
+    const b = bounds(part.solid);
+
+    // Faces perpendicular to the thickness axis are the sheet's two faces;
+    // every other face is a sawn edge and reads darker. Same rule the software
+    // renderer used, so a part looks the same in both.
+    const groups = new Map();
+    for (const r of rects) {
+      const kind = part.edgeAxis !== undefined && r.axis !== part.edgeAxis ? 'edge' : 'face';
+      if (!groups.has(kind)) groups.set(kind, []);
+      groups.get(kind).push(r);
+    }
+
+    const primitives = [];
+    for (const [kind, list] of groups) {
+      const pos = new Float32Array(list.length * 12);
+      const nrm = new Float32Array(list.length * 12);
+      const uv = new Float32Array(list.length * 8);
+      const idx = new Uint32Array(list.length * 6);
+      const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+
+      list.forEach((r, i) => {
+        const quad = corners(r);
+        const n = normal(r);
+        // Grain runs along gAxis where that axis lies in this face's plane;
+        // on an end-grain face it does not, so fall back to the plane's own
+        // first axis and let the app draw end grain there.
+        const inPlane = [U[r.axis], V[r.axis]];
+        const uAxis = inPlane.includes(gAxis) ? gAxis : inPlane[0];
+        const vAxis = inPlane[0] === uAxis ? inPlane[1] : inPlane[0];
+        quad.forEach((p, k) => {
+          const o = (i * 4 + k) * 3;
+          for (let a = 0; a < 3; a++) {
+            const m = p[a] * IN_TO_M;
+            pos[o + a] = m;
+            if (m < min[a]) min[a] = m;
+            if (m > max[a]) max[a] = m;
+            nrm[o + a] = n[a];
+          }
+          // UVs in inches, so a grain texture's scale is a real spacing.
+          uv[(i * 4 + k) * 2] = p[uAxis];
+          uv[(i * 4 + k) * 2 + 1] = p[vAxis];
+        });
+        const base = i * 4;
+        idx.set([base, base + 1, base + 2, base, base + 2, base + 3], i * 6);
+      });
+
+      primitives.push({
+        attributes: {
+          POSITION: accessor(pos, 'VEC3', FLOAT, list.length * 4, { min, max, target: 34962 }),
+          NORMAL: accessor(nrm, 'VEC3', FLOAT, list.length * 4, { target: 34962 }),
+          TEXCOORD_0: accessor(uv, 'VEC2', FLOAT, list.length * 4, { target: 34962 }),
+        },
+        indices: accessor(idx, 'SCALAR', UINT, list.length * 6, { target: 34963 }),
+        material: material(part, kind),
+      });
+    }
+
+    const mesh = json.meshes.length;
+    json.meshes.push({ name: part.label, primitives });
+    const node = json.nodes.length;
+    json.nodes.push({
+      name: part.label,
+      mesh,
+      extras: {
+        id: part.id,
+        label: part.label,
+        material: part.mat,
+        explode: part.explode || [0, 0, 0],
+        edgeAxis: part.edgeAxis ?? null,
+        grainAxis: gAxis,
+        sizeInches: [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0],
+        ...(part.qty ? { qty: part.qty } : {}),
+        ...(part.note ? { note: part.note } : {}),
+      },
+    });
+    json.scenes[0].nodes.push(node);
+  }
+
+  // Everything the app needs to reproduce explode() exactly rather than
+  // approximate it: offset = explode * explodeUnit * amount.
+  const all = bounds(model.parts.flatMap((p) => p.solid));
+  json.scenes[0].name = model.id;
+  json.scenes[0].extras = {
+    id: model.id,
+    label: model.label,
+    subtitle: model.subtitle || null,
+    kind: model.kind || null,
+    unit: 'metre',
+    explodeUnit: 0.55 * Math.max(all.x1 - all.x0, all.y1 - all.y0, all.z1 - all.z0) * IN_TO_M,
+    explodeDefault: model.explodeDefault ?? 0,
+    view: model.view || { azimuth: 35, elevation: 25 },
+    boundsInches: all,
+  };
+
+  const bin = buf.concat();
+  json.buffers.push({ byteLength: bin.byteLength });
+  return glb(json, bin);
+}
+
+/** Header, JSON chunk, BIN chunk -- each padded to a 4-byte boundary. */
+function glb(json, bin) {
+  const jsonBytes = new TextEncoder().encode(JSON.stringify(json));
+  const jsonPad = (4 - (jsonBytes.byteLength % 4)) % 4;
+  const binPad = (4 - (bin.byteLength % 4)) % 4;
+  const total = 12 + 8 + jsonBytes.byteLength + jsonPad + (bin.byteLength ? 8 + bin.byteLength + binPad : 0);
+
+  const out = new Uint8Array(total);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(0, MAGIC, true);
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, total, true);
+
+  let at = 12;
+  dv.setUint32(at, jsonBytes.byteLength + jsonPad, true);
+  dv.setUint32(at + 4, JSON_CHUNK, true);
+  out.set(jsonBytes, at + 8);
+  out.fill(0x20, at + 8 + jsonBytes.byteLength, at + 8 + jsonBytes.byteLength + jsonPad);
+  at += 8 + jsonBytes.byteLength + jsonPad;
+
+  if (bin.byteLength) {
+    dv.setUint32(at, bin.byteLength + binPad, true);
+    dv.setUint32(at + 4, BIN_CHUNK, true);
+    out.set(bin, at + 8);
+  }
+  return out;
+}
+
+/** Filename for a model id. Ids are already slugs, so this only adds the suffix. */
+export const fileFor = (id) => `${id}.glb`;
+export const metaFor = (id) => `${id}.json`;
+
+/**
+ * The same per-part information the GLB carries in node extras, as a sidecar.
+ *
+ * The GLB keeps its extras because that is where another tool would look for
+ * them. The app reads this instead, in the same order as the GLB's nodes, so
+ * it never depends on how a given engine version chooses to surface glTF
+ * extras -- an assumption that would be invisible here and break on upgrade.
+ */
+export function exportMeta(model) {
+  const all = bounds(model.parts.flatMap((p) => p.solid));
+  return {
+    id: model.id,
+    label: model.label,
+    subtitle: model.subtitle || null,
+    kind: model.kind || null,
+    unit: 'metre',
+    explodeUnit: 0.55 * Math.max(all.x1 - all.x0, all.y1 - all.y0, all.z1 - all.z0) * IN_TO_M,
+    explodeDefault: model.explodeDefault ?? 0,
+    view: model.view || { azimuth: 35, elevation: 25 },
+    boundsInches: all,
+    parts: model.parts.map((part) => {
+      const b = bounds(part.solid);
+      return {
+        id: part.id,
+        label: part.label,
+        material: part.mat,
+        explode: part.explode || [0, 0, 0],
+        edgeAxis: part.edgeAxis ?? null,
+        grainAxis: grainAxis(part),
+        sizeInches: [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0],
+        qty: part.qty ?? null,
+        note: part.note || null,
+      };
+    }),
+  };
+}

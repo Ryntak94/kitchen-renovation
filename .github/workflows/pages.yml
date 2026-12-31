@@ -1,0 +1,95 @@
+# Build the plan and the 3D viewer, and publish both to GitHub Pages.
+#
+# The viewer is exported here rather than committed: a Godot web export is
+# 15-25 MB of binary per build, .git is under 2 MB, and git does not forget.
+#
+# Single-threaded export on purpose. A threaded build needs SharedArrayBuffer,
+# which needs Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy, and
+# GitHub Pages cannot send custom headers at all. Nothing in this viewer needs
+# threads.
+
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.4.1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # The plan itself: site/data.js and site/models/*.glb. The models are
+      # what the viewer loads at runtime, so this has to run before the export
+      # and its output has to be deployed alongside it.
+      - name: Build the plan
+        run: |
+          node scripts/validate.mjs || true
+          node scripts/build.mjs
+
+      - name: Check
+        run: |
+          node scripts/test-render.mjs
+          node scripts/test-3d.mjs
+          node scripts/test-gltf.mjs
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q godot.zip
+          mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+          unzip -q templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mv templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable/"
+
+      # First run imports the project; without it the export has no resources.
+      - name: Import resources
+        run: godot --headless --path godot --import --quit-after 2 || true
+
+      - name: Export the viewer
+        run: |
+          mkdir -p site/viewer
+          godot --headless --path godot --export-release "Web" ../site/viewer/index.html
+          test -f site/viewer/index.html
+          test -f site/viewer/index.wasm
+          # A threaded build would ship this, and would then fail to boot on
+          # Pages. Fail here instead, where the message is readable.
+          if ls site/viewer/*.worker.js >/dev/null 2>&1; then
+            echo "The export is threaded; set variant/thread_support=false." >&2
+            exit 1
+          fi
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

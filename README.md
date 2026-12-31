@@ -31,7 +31,9 @@ node scripts/collect.mjs          # then replace the demo with your kitchen
 npm run check                     # validate + build + render test
 ```
 
-Then <http://localhost:4173/viewer.html> to spin the parts in 3D.
+Then <http://localhost:4173/viewer/> to spin the parts in 3D. (That path is the
+Godot build — see **The 3D viewer** below for how to produce it. Until you
+have, <http://localhost:4173/viewer.html> is the old software-rendered one.)
 
 No dependencies. Node 18+.
 
@@ -78,7 +80,8 @@ sample doors that actually settle it.
 | `npm run build` | Compute everything, write `site/data.js`. |
 | `npm run serve` | Serve the site locally. |
 | `npm run test` | Render every tab headlessly to catch template bugs. |
-| `npm run test:3d` | Build and render every 3D model headlessly, and load the viewer against a DOM shim. |
+| `npm run export3d` | Write every 3D model to `site/models/` as a GLB plus a metadata sidecar. `npm run build` does this too. |
+| `npm run test:3d` | Check every model's geometry against the cut list and STANDARDS, and check the exported GLBs against the solids they came from. |
 | `npm run view3d -- --list` | List the 3D models. Give it an id and `--out x.png` to render one. |
 
 ### Changing something you already entered
@@ -181,7 +184,8 @@ command line, so a drawing can be checked without a browser:
 |---|---|
 | `scripts/lib/solid.mjs` | Axis-aligned solid modelling. A solid is a list of non-overlapping boxes; every cut on this job is a box taken out of a box. Cancelling coincident opposite faces gives the exact boundary, which is what keeps the line work free of partition lines through the middle of a part. |
 | `scripts/lib/parts3d.mjs` | The models. Sizes come from the computed cut list, positions from `STANDARDS` — so changing `dadoDepth` moves the drawing. |
-| `scripts/lib/raster.mjs` | A software renderer: orthographic or perspective camera, z-buffered flat-shaded quads, depth-tested lines for hidden-line removal. Software rather than WebGL so the same pixels can be rendered to a PNG from a script. |
+| `scripts/lib/gltf.mjs` | glTF 2.0 export. Every triangle comes out of `solid.mjs`'s own boundary extraction; node extras and a JSON sidecar carry the label, note, explode vector, sheet-face axis, grain axis and size in inches. |
+| `scripts/lib/raster.mjs` | The old software renderer: orthographic or perspective camera, z-buffered flat-shaded quads, depth-tested lines for hidden-line removal. Being replaced — see below. |
 | `scripts/lib/views3d.mjs` | The eight corner views and the six face views. |
 
 Sheet faces and sawn edges are shaded differently, which is most of what
@@ -194,6 +198,56 @@ npm run view3d -- joint-locking-rabbet --out /tmp/joint.png
 npm run view3d -- B1-carcass --sheet --out /tmp/eight.png   # all 8 corners
 npm run view3d -- WC3-carcass --ex 0.4 --az 40 --el 25 --out /tmp/wc3.png
 ```
+
+### The move to Godot
+
+The renderer is being replaced by a Godot app ([#1]). **The modeller is not.**
+That split is the whole design:
+
+- `solid.mjs` and `parts3d.mjs` **stay in Node**. They are why the drawing of
+  the wall back's groove *is* the groove in the cut list, and porting the box
+  arithmetic to GDScript would fork 700 lines of joinery rules away from the
+  cut list that prices and nests the job.
+- `raster.mjs`, `site/viewer.*` and `render3d.mjs` **go**, at the end of phase
+  1 — not the start. Until the Godot app is actually running, `viewer.html` is
+  still the viewer you open, and `scripts/test-viewer-legacy.mjs` still covers
+  it. Delete that file with them.
+
+What Godot gets out of it: per-part transparency with correct sorting, which
+is what makes **ghosting** possible — a part at 15% with its edges still at
+full strength, so you can see the dado behind the side in front of it. Hiding
+was all the software renderer could do. And real materials, which is how
+**grain direction** finally gets drawn: the cut list has pinned grain per part
+since the beginning (a side's stands up, a drawer-box side's runs with the
+depth) and nothing has ever shown it. UVs are exported in inches with u along
+the part's grain axis, so `godot/shaders/wood.gdshader` draws a real spacing
+on a real board.
+
+`npm run build` writes `site/models/` — one `.glb` and one `.json` per model,
+plus `index.json` for the picker. The app loads them **at runtime**, so
+rebuilding the plan updates the viewer with no Godot re-export.
+
+To build the app itself you need Godot 4.4 with the web export templates:
+
+```bash
+godot --headless --path godot --import --quit-after 2
+godot --headless --path godot --export-release "Web" ../site/viewer/index.html
+npm run serve     # then http://localhost:4173/viewer/
+```
+
+The export is **single-threaded** (`variant/thread_support=false`). A threaded
+build needs `SharedArrayBuffer`, which needs COOP and COEP headers, and GitHub
+Pages cannot send custom headers at all. Nothing here needs threads.
+`.github/workflows/pages.yml` does all of the above on a push to `main` and
+publishes `site/` to Pages; the export itself is never committed, because it is
+15–25 MB a build against a 1.8 MB repo.
+
+**Deep links.** Every cabinet heading, front and drawer box on the Cabinets tab
+carries a link to `viewer/?model=<id>`, and the app reads that query at startup.
+`npm run test` fails if any of those ids is not in the catalogue, so a link
+cannot point at a model the viewer could not open.
+
+[#1]: https://github.com/Ryntak94/kitchen-renovation/issues/1
 
 ## What the website gives you
 
@@ -297,6 +351,11 @@ scripts/build.mjs      kitchen.json -> site/data.js
 scripts/validate.mjs   layout checks
 scripts/lib/
   defaults.mjs         construction standards and the price catalog
+  solid.mjs            axis-aligned solid modelling
+  parts3d.mjs          the 3D models, positioned from STANDARDS
+  gltf.mjs             glTF 2.0 export for the Godot viewer
+  raster.mjs           the old software renderer (being replaced)
+  views3d.mjs          the eight corner and six face presets
   cutlist.mjs          carcass, shaker front, and drawer box maths
   nest.mjs             guillotine sheet nesting: kerf, grain, factory-edge trim
   surfaces.mjs         butcher block, tung oil, backsplash
@@ -308,6 +367,12 @@ scripts/lib/
   validate.mjs         clearance and fit checks
   compute.mjs          ties it together into the site payload
 site/                  the generated website (static, works from file://)
+site/models/           generated: one GLB + sidecar per 3D model
+godot/                 the 3D viewer app (Godot 4, GL Compatibility)
+  scripts/app.gd       the viewer: picker, parts, explode, ghost, cameras
+  scripts/model_loader.gd  fetches site/models/ at runtime
+  shaders/wood.gdshader    sheet face vs sawn edge, and grain direction
+  web/shell.html       custom HTML shell; keeps ?model= for the deep links
 ```
 
 ## The prototype

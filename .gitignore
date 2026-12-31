@@ -1,5 +1,12 @@
 # Build output — regenerate with: node scripts/build.mjs
 site/data.js
+site/models/
+
+# Godot: editor cache, and the web export (15-25 MB a build — never committed,
+# it is built by .github/workflows/pages.yml and deployed from there)
+godot/.godot/
+godot/.import/
+site/viewer/
 
 node_modules/
 .DS_Store

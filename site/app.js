@@ -31,6 +31,13 @@ function feetIn(v) {
 const usd = (v) => (v == null || !isFinite(v) ? '—' : '$' + Math.round(v).toLocaleString());
 const usd2 = (v) => (v == null || !isFinite(v) ? '—' : '$' + v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// A link into the 3D viewer at one model, rather than at its dropdown. Model
+// ids are the ones scripts/lib/parts3d.mjs puts in the catalogue, and
+// site/models/index.json lists every one of them, so a link that points at
+// something the viewer cannot open fails the build, not the reader.
+const view3d = (id, text = '3D') =>
+  `<a class="pill link3d" href="viewer/?model=${encodeURIComponent(id)}" title="Open ${esc(id)} in the 3D viewer">${esc(text)}</a>`;
+const slug3d = (label) => String(label).replace(/\s+/g, '-');
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const plural = (n, s, p) => `${n} ${n === 1 ? s : (p || s + 's')}`;
 
@@ -749,7 +756,8 @@ addTab('cabinets', 'Cabinets', () => {
     h += `<h2 id="cab-${esc(cab.id)}">${esc(cab.id)}${cab.label ? ' — ' + esc(cab.label) : ''}
       <span class="pill">${esc(cab.type)}</span>
       <span class="pill">${frm(cab.box.width)} × ${frm(cab.box.height)} × ${frm(cab.box.depth)}</span>
-      ${cab.exposedEnds ? '<span class="pill warn">exposed end</span>' : ''}</h2>`;
+      ${cab.exposedEnds ? '<span class="pill warn">exposed end</span>' : ''}
+      ${cab.type === 'corner' ? '' : view3d(`${cab.id}-carcass`, '3D carcass')}</h2>`;
     if (cab.notes) h += `<p class="dim">${esc(cab.notes)}</p>`;
     h += `<div class="grid2">`;
     h += `<div class="drawing">${cabinetFrontSvg(cab)}</div>`;
@@ -761,11 +769,15 @@ addTab('cabinets', 'Cabinets', () => {
     }
     if (cab.fronts.length) {
       h += `<div class="card"><h4>Fronts, top to bottom</h4>${tableHtml([
-        { h: 'Front', get: (f) => esc(f.label) + (f.count > 1 ? ` ×${f.count}` : '') },
+        { h: 'Front', get: (f) => esc(f.label) + (f.count > 1 ? ` ×${f.count}` : '')
+            + (cab.type === 'corner' ? '' : ' ' + view3d(`${cab.id}-${slug3d(f.label)}`)) },
         { h: 'Size', n: true, get: (f) => `${frm(f.width)} × ${frm(f.height)}` },
         { h: 'Panel', n: true, get: (f) => f.build === 'slab' ? '<span class="pill">flat panel</span>'
             : f.geometry ? `${frm(f.geometry.panelW)} × ${frm(f.geometry.panelH)}` : '—' },
-        { h: 'Drawer box', n: true, get: (f) => f.drawerBox ? `${frm(f.drawerBox.width)} × ${frm(f.drawerBox.depth)} × ${frm(f.drawerBox.height)}` : '—' },
+        { h: 'Drawer box', n: true, get: (f) => f.drawerBox
+            ? `${frm(f.drawerBox.width)} × ${frm(f.drawerBox.depth)} × ${frm(f.drawerBox.height)}`
+              + (cab.type === 'corner' ? '' : ' ' + view3d(`${cab.id}-${slug3d(f.label)}-box`))
+            : '—' },
       ], cab.fronts)}</div>`;
     }
     const hwRows = Object.entries(cab.hardware);

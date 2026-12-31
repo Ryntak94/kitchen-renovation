@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<!--
+  Custom HTML shell for the web export.
+
+  Two jobs beyond the stock one: a way back to the plan, and leaving the query
+  string alone so ?model=B1-carcass survives to GDScript, which reads it from
+  window.location.search. Nothing here parses it -- the app does, so there is
+  one place the deep link is understood rather than two.
+-->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+	<title>$GODOT_PROJECT_NAME</title>
+	<style>
+		html, body { margin: 0; padding: 0; height: 100%; background: #faf8f5; color: #282220;
+			font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+		#canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+		#canvas:focus { outline: none; }
+		#top { position: fixed; top: 0; left: 0; right: 0; height: 34px; display: flex; align-items: center;
+			gap: 12px; padding: 0 12px; background: rgba(250, 248, 245, 0.92); z-index: 10;
+			border-bottom: 1px solid #e3dbd0; }
+		#top a { color: #8a5a2b; text-decoration: none; }
+		#top a:hover { text-decoration: underline; }
+		#status { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+			justify-content: center; gap: 12px; z-index: 20; background: #faf8f5; }
+		#bar { width: 240px; height: 4px; background: #e3dbd0; border-radius: 2px; overflow: hidden; }
+		#bar > i { display: block; height: 100%; width: 0; background: #8a5a2b; }
+		#note { max-width: 32rem; text-align: center; white-space: pre-line; }
+		@media (prefers-color-scheme: dark) {
+			html, body, #status { background: #16130f; color: #ece4d8; }
+			#top { background: rgba(22, 19, 15, 0.92); border-bottom-color: #342c24; }
+		}
+	</style>
+	$GODOT_HEAD_INCLUDE
+</head>
+<body>
+	<div id="top">
+		<a href="../index.html">← Plan</a>
+		<span>Drag to spin · shift-drag to pan · wheel to zoom · 1–8 corners · F K L R T U faces · V to walk</span>
+	</div>
+	<canvas id="canvas" tabindex="0">Your browser does not support the canvas tag.</canvas>
+	<div id="status">
+		<div id="bar"><i></i></div>
+		<div id="note">Loading the kitchen…</div>
+	</div>
+
+	<script src="$GODOT_URL"></script>
+	<script>
+		const bar = document.querySelector('#bar > i');
+		const note = document.getElementById('note');
+		const status = document.getElementById('status');
+
+		const engine = new Engine($GODOT_CONFIG);
+		engine.startGame({
+			onProgress: (now, total) => {
+				bar.style.width = total > 0 ? `${(now / total) * 100}%` : '35%';
+			},
+		}).then(() => {
+			status.remove();
+		}, (err) => {
+			bar.parentElement.remove();
+			note.textContent = `${err}\n\nIf this says SharedArrayBuffer, the build was exported with threads on. It must be exported single-threaded (variant/thread_support=false) — GitHub Pages cannot send the headers a threaded build needs.`;
+			console.error(err);
+		});
+	</script>
+</body>
+</html>

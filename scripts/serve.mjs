@@ -8,7 +8,18 @@ import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..', 'site');
 const PORT = Number(process.env.PORT || 4173);
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml' };
+// .wasm must be served as application/wasm or the browser refuses to stream-
+// compile it; .pck and .glb only need to arrive as bytes. Serving the Godot
+// export locally from here is the point: same bytes as GitHub Pages, so a bug
+// can never be "only on the host".
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json', '.svg': 'image/svg+xml',
+  '.wasm': 'application/wasm', '.pck': 'application/octet-stream',
+  '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json',
+  '.png': 'image/png', '.woff2': 'font/woff2',
+};
 
 if (!fs.existsSync(path.join(ROOT, 'data.js'))) {
   console.error('site/data.js is missing. Run: node scripts/build.mjs');
