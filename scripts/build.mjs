@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { compute } from './lib/compute.mjs';
 import { style } from './lib/ask.mjs';
+import { exportAll } from './export3d.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DATA_FILE = path.join(ROOT, 'data', 'kitchen.json');
@@ -46,9 +47,20 @@ if (fs.existsSync(INDEX_FILE)) {
   if (after !== before) fs.writeFileSync(INDEX_FILE, after);
 }
 
+// The 3D models the viewer loads. Same payload the site gets, so a rebuild
+// can never leave the models describing a different kitchen than the tabs do.
+let models;
+try {
+  models = exportAll(payload, path.join(ROOT, 'site', 'models'));
+} catch (e) {
+  console.error(style.red(`Could not export the 3D models: ${e.message}`));
+  process.exit(1);
+}
+
 const kb = Math.round(fs.statSync(OUT_FILE).size / 1024);
 const t = payload.totals;
 console.log(style.green('✓') + ` site/data.js  ${kb} KB`);
+console.log(style.green('✓') + ` site/models/   ${models.files} models · ${models.nodes} parts · ${Math.round(models.bytes / 1024)} KB`);
 console.log(`  ${t.cabinets} cabinets · ${t.doors} doors · ${t.drawers} drawers · ${t.partCount} parts · ${t.sheets} sheets`);
 console.log(`  $${t.grandTotal.toLocaleString()} estimated · ${t.shopHours} shop hours · ~${t.elapsedDays} days`);
 const { error = 0, warning = 0 } = payload.issueCounts;

@@ -1,0 +1,27 @@
+; Kitchen plan 3D viewer.
+;
+; GL Compatibility, not Forward+: it is the renderer the web export can
+; actually use everywhere, and nothing here needs more than flat-lit solids.
+; Single-threaded export (the default) means no SharedArrayBuffer, which means
+; no COOP/COEP, which means this runs on GitHub Pages and from serve.mjs.
+
+config_version=5
+
+[application]
+
+config/name="Kitchen plan — 3D"
+config/description="Spin the parts, cabinets and joints of the kitchen plan."
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.4", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=800
+window/stretch/mode="canvas_items"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2

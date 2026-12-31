@@ -15,8 +15,9 @@ The current build is published here:
 
 **https://claude.ai/code/artifact/bfaef1f5-6230-4139-8121-e5d700303e54**
 
-All 14 tabs, same markup and stylesheet the local site uses. It is a snapshot,
-not a live view — after `npm run build` the published page is stale until
+All 14 tabs — and the Prototype tab's eight sub-tabs — same markup and
+stylesheet the local site uses, and it reads on a phone. It is a snapshot, not
+a live view: after `npm run build` the published page is stale until
 `site/artifact.html` is republished to that same URL.
 
 ## Quick start
@@ -29,6 +30,10 @@ npm run serve                     # open http://localhost:4173
 node scripts/collect.mjs          # then replace the demo with your kitchen
 npm run check                     # validate + build + render test
 ```
+
+Then <http://localhost:4173/viewer/> to spin the parts in 3D. (That path is the
+Godot build — see **The 3D viewer** below for how to produce it. Until you
+have, <http://localhost:4173/viewer.html> is the old software-rendered one.)
 
 No dependencies. Node 18+.
 
@@ -75,6 +80,9 @@ sample doors that actually settle it.
 | `npm run build` | Compute everything, write `site/data.js`. |
 | `npm run serve` | Serve the site locally. |
 | `npm run test` | Render every tab headlessly to catch template bugs. |
+| `npm run export3d` | Write every 3D model to `site/models/` as a GLB plus a metadata sidecar. `npm run build` does this too. |
+| `npm run test:3d` | Check every model's geometry against the cut list and STANDARDS, and check the exported GLBs against the solids they came from. |
+| `npm run view3d -- --list` | List the 3D models. Give it an id and `--out x.png` to render one. |
 
 ### Changing something you already entered
 
@@ -138,6 +146,167 @@ B35 1/2:3D   fractions are fine
 Omit the front and it defaults sensibly: bases get three drawers, wall and
 tall cabinets get doors and shelves.
 
+## The 3D viewer
+
+<http://localhost:4173/viewer/>, or the **3D viewer** button in the sidebar.
+Drag to spin, shift-drag to pan, wheel to zoom, and a slider pulls the parts
+apart. It is a viewer, not CAD: nothing here can be edited, and that is the
+point — the geometry comes from the plan, so it cannot disagree with the cut
+list.
+
+| Key | |
+|---|---|
+| `1`–`8` | the eight corner views |
+| `F K L R T U` | the six square-on faces |
+| `E` | explode / collapse |
+| `G` | ghost the selected part — translucent, not hidden |
+| `H` | hide it |
+| `I` | isolate it |
+| `V` | walk camera / orbit camera. In walk, `WASD` moves at eye height and passes through anything; there is nothing to collide with on purpose. |
+
+The part list is **multi-select**, the way a file manager is: click one,
+ctrl-click to add or drop one, shift-click for a range. **Isolate** then hides
+everything you did not pick and **Ghost rest** makes it translucent — the same
+question asked two ways, and the useful form is usually several parts at once,
+because what you want to look at is two parts and the housing between them.
+`G` and `H` act on the whole selection, taking their direction from the first
+part in it so a mixed selection ends up all-on rather than inverted one by one.
+The selection is tinted in the 3D view as well as the list.
+
+Grain is drawn only on parts the cut list **pins** it on. On a part marked
+`grain: 'any'` — the bottoms, tops, stretchers, rails, slide cleats and toe
+kicks, which is most of a carcass — the nester may rotate it, so the viewer
+claims no direction and says so.
+
+**Eight perspectives, not 8^3.** A viewing direction has two degrees of
+freedom, not three: where the camera sits on a sphere around the part. A
+third rotation is roll, which spins the picture without showing you anything
+new, so the viewer pins the room's up direction up and varies only azimuth
+and elevation. The eight presets are the eight octants — four corners from
+above, the same four from below — which is the smallest set that shows every
+face of a part at least twice. Six more give the square-on faces, where you
+read a dimension rather than a shape. Keys `1`–`8` and `F K L R T U`.
+
+### What you can look at
+
+| | |
+|---|---|
+| Carcasses | Every base, wall and tall box, assembled or exploded, with each part's housings cut in. The two diagonal corner boxes are butted throughout and are not modelled. |
+| Drawer boxes | All 13, locking rabbet at all four corners, grooved bottom. |
+| Fronts | Every five-piece shaker front and door, and every flat-panel top drawer. |
+| The prototype | The test piece, on its wall: the carcass, the flat drawer front and its box, the five-piece door, the butcher block top, the 48" x 54" stud wall, and all of it assembled. Same modeller as the kitchen — `prototype.cabinet` carries the same `box` and `prototype.parts` are cut-list rows with the same row names, so the piece you build first is drawn by the code that draws the nineteen it rehearses. Its carcass is held to the same cut-list and housing checks. The wall's **two braces are not drawn**: they run about 31° off vertical and `solid.mjs` is axis-aligned boxes by design. Everything the section is actually about — the ledger as a shelf in the kick void, the box back landing on the rock, the feet passing under the box without touching it — is square, and is there. |
+| Joints | Nine close-ups: the bottom's stopped dado and rabbeted underside, its notched front corner, a stretcher in its top-edge notch, the back's rear-edge rabbet, a wall rail in its corner notch, the wall back's groove, the drawer's locking rabbet, the bottom tongue crossing that corner, and cope-and-stick. |
+
+Every close-up is the real assembly **cropped**, not a second drawing of the
+same joint, so a close-up cannot drift from the cabinet it came out of.
+
+### How it is built
+
+Five modules, all dependency-free, so a drawing can be checked without a
+browser:
+
+| File | What it is |
+|---|---|
+| `scripts/lib/solid.mjs` | Axis-aligned solid modelling. A solid is a list of non-overlapping boxes; every cut on this job is a box taken out of a box. Cancelling coincident opposite faces gives the exact boundary, which is what keeps the line work free of partition lines through the middle of a part. |
+| `scripts/lib/parts3d.mjs` | The models. Sizes come from the computed cut list, positions from `STANDARDS` — so changing `dadoDepth` moves the drawing. |
+| `scripts/lib/gltf.mjs` | glTF 2.0 export. Every triangle comes out of `solid.mjs`'s own boundary extraction; node extras and a JSON sidecar carry the label, note, explode vector, sheet-face axis, grain axis and size in inches. |
+| `scripts/lib/raster.mjs` | The old software renderer: orthographic or perspective camera, z-buffered flat-shaded quads, depth-tested lines for hidden-line removal. Being replaced — see below. |
+| `scripts/lib/views3d.mjs` | The eight corner views and the six face views. |
+
+Sheet faces and sawn edges are shaded differently, which is most of what
+makes a housing readable: the lighter face is the sheet, the darker one is
+the cut.
+
+```bash
+npm run view3d -- --list
+npm run view3d -- joint-locking-rabbet --out /tmp/joint.png
+npm run view3d -- B1-carcass --sheet --out /tmp/eight.png   # all 8 corners
+npm run view3d -- WC3-carcass --ex 0.4 --az 40 --el 25 --out /tmp/wc3.png
+```
+
+### The move to Godot
+
+The renderer is being replaced by a Godot app ([#1]). **The modeller is not.**
+That split is the whole design:
+
+- `solid.mjs` and `parts3d.mjs` **stay in Node**. They are why the drawing of
+  the wall back's groove *is* the groove in the cut list, and porting the box
+  arithmetic to GDScript would fork 700 lines of joinery rules away from the
+  cut list that prices and nests the job.
+- `raster.mjs`, `site/viewer.*` and `render3d.mjs` **go**, at the end of phase
+  1 — not the start. Until the Godot app is actually running, `viewer.html` is
+  still the viewer you open, and `scripts/test-viewer-legacy.mjs` still covers
+  it. Delete that file with them.
+
+What Godot gets out of it: per-part transparency with correct sorting, which
+is what makes **ghosting** possible — a part at 15% with its edges still at
+full strength, so you can see the dado behind the side in front of it. Hiding
+was all the software renderer could do. And real materials, which is how
+**grain direction** finally gets drawn: the cut list has pinned grain per part
+since the beginning (a side's stands up, a drawer-box side's runs with the
+depth) and nothing has ever shown it. UVs are exported in inches with u along
+the part's grain axis, so `godot/shaders/wood.gdshader` draws a real spacing
+on a real board.
+
+`npm run build` writes `site/models/` — one `.glb` and one `.json` per model,
+plus `index.json` for the picker. The app loads them **at runtime**, so
+rebuilding the plan updates the viewer with no Godot re-export.
+
+To build the app itself you need Godot 4.4 with the web export templates:
+
+```bash
+npm run test:godot    # import, then check Godot reads all 65 models
+npm run export:web    # write site/viewer/
+npm run serve         # then http://localhost:4173/viewer/
+```
+
+`npm run test:godot` runs `godot/scripts/check.gd`, which puts every exported
+GLB through Godot's own `GLTFDocument` and checks the scene it generates
+against the sidecar the app pairs with it — node for node, in order. Node's
+`test-gltf.mjs` proves the files are correct glTF; this proves *this engine*
+accepts them, which is a different question and the one that matters.
+
+The export is **43 MB on disk, 9.0 MB gzipped**, nearly all of it
+`index.wasm`. Gzipped is what a host actually sends.
+
+The export is **single-threaded** (`variant/thread_support=false`). A threaded
+build needs `SharedArrayBuffer`, which needs COOP and COEP headers, and GitHub
+Pages cannot send custom headers at all. Nothing here needs threads.
+`.github/workflows/pages.yml` does all of the above on a push to `main` and
+publishes `site/` to Pages; the export itself is never committed, because it is
+43 MB a build against a 1.8 MB repo. The marker for a single-threaded build is
+that no `*.worker.js` is emitted — `index.js` mentions `SharedArrayBuffer`
+either way, because the loader feature-detects it.
+
+Both texture-compression options are **off** in the preset. There is not one
+texture in this project, and asking for mobile compression makes the Web
+preset demand ETC2/ASTC import in project settings — which fails the export
+with a bare "configuration errors" that does not say which.
+
+**Deep links.** Every cabinet heading, front and drawer box on the Cabinets
+tab, and every build note that explains a joint, carries a link to
+`viewer/?model=<id>`, and the app reads that query at startup. `npm run test`
+fails if any of those 65 ids is not in the catalogue, so a link cannot point at
+a model the viewer could not open.
+
+**The line work is in.** Every silhouette and every crease — `creases()` in
+`solid.mjs`, 13,718 segments across the catalogue — exported as a glTF `LINES`
+primitive per part and confirmed to survive Godot's importer, which was the
+open question. Without it a **shelf inside a cabinet is invisible**: it is the
+same material and colour as the sides around it, flat-shaded and unshadowed, so
+its top face and the box interior come out the same tone with no edge between
+them. The solid on its own is not a drawing.
+
+The lines are deliberately left out of the ghosting, so a ghosted part is 15%
+with its **edges still at full strength** — you can see what is behind it and
+still see what it is. `godot/shaders/line.gdshader` nudges each segment 1.5 mm
+toward the camera in view space, because the segments lie exactly on the faces
+they bound and would otherwise z-fight. View space, not clip space: Godot's
+Vulkan renderers are reverse-Z and GL Compatibility is not. If lines shimmer,
+raise `nudge`; if they show through parts genuinely in front, lower it.
+
+[#1]: https://github.com/Ryntak94/kitchen-renovation/issues/1
+
 ## What the website gives you
 
 - **Elevations** — every wall to scale with the shaker fronts laid out as they
@@ -164,7 +333,8 @@ tall cabinets get doors and shelves.
 - **Costs & shopping** — category breakdown, shop-hours estimate, and a
   tickable shopping list grouped by when you need it.
 - **Prototype** — the test piece you build before cutting the
-  kitchen: a 30" base with a pair of doors under one full-width drawer,
+  kitchen, across eight sub-tabs of its own: a 30" base with a pair of doors
+  under one full-width drawer,
   carrying a 32" x 24" butcher block top, on a 48" x 54" stud wall
   built to hang it the way the kitchen hangs nineteen. Its own material list,
   cut list, sheet layouts, build order, and the numbers to take off it with a
@@ -201,9 +371,34 @@ Every tab is deep-linkable as `#tab` or `#tab/anchor` — for example
 `#cabinets/cab-B1` or `#elevations/wall-W2` — so you can bookmark or share a
 specific cabinet.
 
+The Prototype tab is split into sub-tabs, which adds a middle segment:
+`#prototype/<sub>` or `#prototype/<sub>/<anchor>`, as in
+`#prototype/material/proto-onhand`. A link written before the split still
+works — `#prototype/proto-checks` resolves its anchor to the sub-tab that
+owns it and opens there, and `scripts/test-render.mjs` fails if a sub-tab
+claims an anchor another one renders.
+
 Tick boxes, recorded decisions, quotes, and the measurements you type into the
 prototype check list are stored in your browser's local storage, so they
 survive a rebuild. To make them permanent, put them in `data/kitchen.json`.
+
+### On a phone
+
+Below 820px the sidebar folds into a strip across the top — brand and theme
+button on one row, the tabs on one horizontally scrolling row under it — and
+the sub-tab strip scrolls the same way. Whichever tab is selected is scrolled
+into view, so a deep link never opens with its own tab off the right edge.
+Cards and panel grids go to one column, tiles to two; a wide table or a
+drawing keeps its real width and scrolls inside its own box, because a cut
+list squeezed onto a phone is worse than a swipe.
+
+Nothing on any tab makes the page itself scroll sideways. That was checked tab
+by tab at 360px by comparing `document.scrollWidth` against the viewport in a
+headless browser rather than by eye, and it is not free: it cost a
+`min-width: 0` on the nav strip and on the panel cards, a wrap on the jump
+links and copyable commands, a `max-width` on the decisions select, and
+dropping the gantt bar labels — which every phase repeats in its own heading.
+`npm run check` does not cover this; there is no browser in it.
 
 ## Layout
 
@@ -214,6 +409,11 @@ scripts/build.mjs      kitchen.json -> site/data.js
 scripts/validate.mjs   layout checks
 scripts/lib/
   defaults.mjs         construction standards and the price catalog
+  solid.mjs            axis-aligned solid modelling
+  parts3d.mjs          the 3D models, positioned from STANDARDS
+  gltf.mjs             glTF 2.0 export for the Godot viewer
+  raster.mjs           the old software renderer (being replaced)
+  views3d.mjs          the eight corner and six face presets
   cutlist.mjs          carcass, shaker front, and drawer box maths
   nest.mjs             guillotine sheet nesting: kerf, grain, factory-edge trim
   surfaces.mjs         butcher block, tung oil, backsplash
@@ -225,6 +425,12 @@ scripts/lib/
   validate.mjs         clearance and fit checks
   compute.mjs          ties it together into the site payload
 site/                  the generated website (static, works from file://)
+site/models/           generated: one GLB + sidecar per 3D model
+godot/                 the 3D viewer app (Godot 4, GL Compatibility)
+  scripts/app.gd       the viewer: picker, parts, explode, ghost, cameras
+  scripts/model_loader.gd  fetches site/models/ at runtime
+  shaders/wood.gdshader    sheet face vs sawn edge, and grain direction
+  web/shell.html       custom HTML shell; keeps ?model= for the deep links
 ```
 
 ## The prototype
@@ -322,7 +528,14 @@ width, height, stud spacing or screw spec under `PROTOTYPE.facade` in
 angle, rock cut, stick count, the cut plan and the check list — is computed
 from those in `scripts/lib/facade.mjs`.
 
-The Prototype tab gives you:
+The Prototype tab is eight sub-tabs behind one sidebar entry, because the
+whole piece was 177 KB of markup on one page and you only ever want one part
+of it at the bench. In order: **The piece**, **Housings & screws**, **The
+wall**, **The doors**, **The top**, **Material**, **Cut list**, **Build &
+checks**. The wall and the doors drop out of the strip when the data switches
+them off. The heaviest sub-tab is 71 KB; the lightest is 2 KB.
+
+Between them they give you:
 
 - A front elevation of the whole piece with the overhangs dimensioned, because
   the overhangs are the part of it that is pure arithmetic.
