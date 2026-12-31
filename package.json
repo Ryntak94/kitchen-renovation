@@ -14,6 +14,8 @@
     "check": "node scripts/validate.mjs && node scripts/build.mjs && node scripts/test-render.mjs && node scripts/test-3d.mjs && node scripts/test-gltf.mjs && node scripts/test-viewer-legacy.mjs",
     "export3d": "node scripts/export3d.mjs",
     "view3d": "node scripts/render3d.mjs",
-    "test:3d": "node scripts/test-3d.mjs && node scripts/test-gltf.mjs"
+    "test:3d": "node scripts/test-3d.mjs && node scripts/test-gltf.mjs",
+    "test:godot": "godot --headless --path godot --import --quit-after 2 && godot --headless --path godot --script res://scripts/check.gd",
+    "export:web": "godot --headless --path godot --export-release Web \"$PWD/site/viewer/index.html\""
   }
 }

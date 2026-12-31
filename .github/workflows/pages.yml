@@ -63,6 +63,12 @@ jobs:
       - name: Import resources
         run: godot --headless --path godot --import --quit-after 2 || true
 
+      # Does this engine actually read what the exporter wrote? test-gltf.mjs
+      # proves the GLBs are correct glTF by parsing them in Node; a valid file
+      # an importer rejects is still a broken viewer, so check both ends.
+      - name: Check Godot reads the models
+        run: godot --headless --path godot --script res://scripts/check.gd
+
       - name: Export the viewer
         run: |
           mkdir -p site/viewer

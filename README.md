@@ -245,17 +245,33 @@ rebuilding the plan updates the viewer with no Godot re-export.
 To build the app itself you need Godot 4.4 with the web export templates:
 
 ```bash
-godot --headless --path godot --import --quit-after 2
-godot --headless --path godot --export-release "Web" ../site/viewer/index.html
-npm run serve     # then http://localhost:4173/viewer/
+npm run test:godot    # import, then check Godot reads all 65 models
+npm run export:web    # write site/viewer/
+npm run serve         # then http://localhost:4173/viewer/
 ```
+
+`npm run test:godot` runs `godot/scripts/check.gd`, which puts every exported
+GLB through Godot's own `GLTFDocument` and checks the scene it generates
+against the sidecar the app pairs with it — node for node, in order. Node's
+`test-gltf.mjs` proves the files are correct glTF; this proves *this engine*
+accepts them, which is a different question and the one that matters.
+
+The export is **43 MB on disk, 9.0 MB gzipped**, nearly all of it
+`index.wasm`. Gzipped is what a host actually sends.
 
 The export is **single-threaded** (`variant/thread_support=false`). A threaded
 build needs `SharedArrayBuffer`, which needs COOP and COEP headers, and GitHub
 Pages cannot send custom headers at all. Nothing here needs threads.
 `.github/workflows/pages.yml` does all of the above on a push to `main` and
 publishes `site/` to Pages; the export itself is never committed, because it is
-15–25 MB a build against a 1.8 MB repo.
+43 MB a build against a 1.8 MB repo. The marker for a single-threaded build is
+that no `*.worker.js` is emitted — `index.js` mentions `SharedArrayBuffer`
+either way, because the loader feature-detects it.
+
+Both texture-compression options are **off** in the preset. There is not one
+texture in this project, and asking for mobile compression makes the Web
+preset demand ETC2/ASTC import in project settings — which fails the export
+with a bare "configuration errors" that does not say which.
 
 **Deep links.** Every cabinet heading, front and drawer box on the Cabinets
 tab, and every build note that explains a joint, carries a link to
