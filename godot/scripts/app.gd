@@ -41,6 +41,13 @@ const FACES := [
 
 const LINE_COLOUR := Color(0.09, 0.075, 0.06)
 
+# The site's own palette, so the viewer and the plan look like one thing.
+const C_PANEL := Color("#f3eee6")
+const C_BORDER := Color("#e3dbd0")
+const C_TEXT := Color("#282220")
+const C_DIM := Color("#6b6058")
+const C_ACCENT := Color("#8a5a2b")
+
 var loader: ModelLoader
 var orbit: OrbitCamera
 var walk: WalkCamera
@@ -127,12 +134,12 @@ func _build_ui() -> void:
 	ui.add_child(row)
 
 	# left: the picker and the parts
-	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(260, 0)
-	row.add_child(left)
+	var left := _panel(276)
+	row.add_child(left.get_parent().get_parent())
 
 	subtitle = Label.new()
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	subtitle.add_theme_color_override("font_color", C_TEXT)
 	left.add_child(subtitle)
 
 	picker = OptionButton.new()
@@ -164,6 +171,19 @@ func _build_ui() -> void:
 	part_list.select_mode = ItemList.SELECT_MULTI
 	part_list.allow_reselect = true
 	part_list.multi_selected.connect(_on_multi)
+	# Default ItemList is light text on a dark panel, which on this background
+	# came out grey on grey and could not be read at all.
+	var list_bg := StyleBoxFlat.new()
+	list_bg.bg_color = Color("#fbf8f3")
+	list_bg.border_color = C_BORDER
+	list_bg.set_border_width_all(1)
+	part_list.add_theme_stylebox_override("panel", list_bg)
+	part_list.add_theme_color_override("font_color", C_TEXT)
+	part_list.add_theme_color_override("font_selected_color", Color("#fbf8f3"))
+	var sel_bg := StyleBoxFlat.new()
+	sel_bg.bg_color = C_ACCENT
+	part_list.add_theme_stylebox_override("selected", sel_bg)
+	part_list.add_theme_stylebox_override("selected_focus", sel_bg)
 	left.add_child(part_list)
 
 	# middle: the stage. Nothing in it -- the 3D world shows through.
@@ -172,15 +192,28 @@ func _build_ui() -> void:
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(stage)
 
+	var hud_style := StyleBoxFlat.new()
+	hud_style.bg_color = Color(C_PANEL.r, C_PANEL.g, C_PANEL.b, 0.92)
+	hud_style.set_corner_radius_all(4)
+	for side in ["left", "right", "top", "bottom"]:
+		hud_style.set("content_margin_" + side, 6)
+	var hud_box := PanelContainer.new()
+	hud_box.add_theme_stylebox_override("panel", hud_style)
+	hud_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE)
+	hud_box.offset_left = 10
+	hud_box.offset_right = -10
+	hud_box.offset_top = -40
+	hud_box.offset_bottom = -10
+	hud_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	stage.add_child(hud_box)
 	hud = Label.new()
-	hud.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	hud.position = Vector2(12, -28)
-	stage.add_child(hud)
+	hud.add_theme_color_override("font_color", C_DIM)
+	hud.clip_text = true
+	hud_box.add_child(hud)
 
 	# right: views and controls
-	var right := VBoxContainer.new()
-	right.custom_minimum_size = Vector2(240, 0)
-	row.add_child(right)
+	var right := _panel(252)
+	row.add_child(right.get_parent().get_parent())
 
 	right.add_child(_heading("Eight corners"))
 	var corners := GridContainer.new()
@@ -234,12 +267,36 @@ func _build_ui() -> void:
 	note_label = RichTextLabel.new()
 	note_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	note_label.fit_content = true
+	note_label.bbcode_enabled = true
+	note_label.add_theme_color_override("default_color", C_TEXT)
 	note_label.text = "Click a part. Ctrl-click to add one, shift-click for a range."
 	right.add_child(note_label)
+
+## An opaque side panel. Without the background these controls sat directly on
+## the 3D view: the labels were unreadable against the model and the part list
+## read as grey striping across whatever was behind it.
+func _panel(width: float) -> VBoxContainer:
+	var style := StyleBoxFlat.new()
+	style.bg_color = C_PANEL
+	style.border_color = C_BORDER
+	style.border_width_left = 1
+	style.border_width_right = 1
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", style)
+	panel.custom_minimum_size = Vector2(width, 0)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 10)
+	panel.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	margin.add_child(box)
+	return box
 
 func _heading(text: String) -> Label:
 	var l := Label.new()
 	l.text = text
+	l.add_theme_color_override("font_color", C_ACCENT)
 	return l
 
 func _labelled(text: String, control: Control) -> VBoxContainer:
