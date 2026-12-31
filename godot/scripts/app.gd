@@ -73,6 +73,19 @@ func _ready() -> void:
 	_build_ui()
 	await _load_index()
 
+## Put a failure on the SCREEN. On the web every error in the loader went to
+## push_error, which is the browser console -- so a build that could not reach
+## its models looked identical to one with nothing to show, and the page just
+## sat there empty. The URL it tried is the first thing anyone needs.
+func _report(what: String) -> void:
+	subtitle.text = what
+	var where: String = loader.base_url()
+	note_label.text = "[b]%s[/b]\n\n%s\n\nLooking in:\n%s\n\nThe models are written by [code]npm run build[/code] into [code]site/models/[/code], and are served next to this page, not inside it." % [
+		what,
+		loader.last_error if loader.last_error != "" else "No error was reported, which usually means the index parsed but was empty.",
+		where if where != "" else "(could not be determined)",
+	]
+
 # ---- world ---------------------------------------------------------------
 
 func _build_world() -> void:
@@ -240,7 +253,7 @@ func _labelled(text: String, control: Control) -> VBoxContainer:
 func _load_index() -> void:
 	index = await loader.load_index()
 	if index.is_empty():
-		subtitle.text = "No models. Run: node scripts/build.mjs"
+		_report("No models loaded")
 		return
 	flat.clear()
 	picker.clear()
@@ -273,7 +286,7 @@ func _open(id: String) -> void:
 		return
 	var got := await loader.load_model(item)
 	if got.is_empty():
-		subtitle.text = "Could not load %s" % id
+		_report("Could not load %s" % id)
 		return
 
 	for child in get_children():
