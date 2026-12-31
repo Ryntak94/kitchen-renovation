@@ -13,6 +13,12 @@ class_name ModelLoader
 ## scripts/test-gltf.mjs, and it does not change meaning when the engine
 ## changes how it imports extras.
 
+## Set when something goes wrong, so the app can SHOW it. Everything in here
+## used to report through push_error, which on the web means the browser
+## console -- so a failed load looked exactly like an empty catalogue, and the
+## page just sat there with nothing in the picker and nothing to explain why.
+var last_error := ""
+
 var _base := ""
 var _http: HTTPRequest = null
 
@@ -20,29 +26,64 @@ func _ready() -> void:
 	if OS.has_feature("web"):
 		_http = HTTPRequest.new()
 		add_child(_http)
-		# The export is served at site/viewer/, the models at site/models/.
-		_base = str(JavaScriptBridge.eval("new URL('../models/', window.location.href).href", true))
+		_base = _web_base()
 	else:
-		# In the editor and in a desktop build, read them off disk.
+		# In the editor and in a desktop build, read them off disk. This is the
+		# path a local editor run takes, which is why it can be working while
+		# the exported build is not: they do not share a line of code.
 		_base = ProjectSettings.globalize_path("res://").path_join("../site/models/").simplify_path()
+
+## The models' base URL, tried three ways. The shell sets the first; the other
+## two are there so a stale or custom shell still resolves rather than failing
+## into an empty picker.
+func _web_base() -> String:
+	var tries := [
+		"window.KITCHEN_MODELS || ''",
+		"new URL('../models/', window.location.href).href",
+		"new URL('models/', window.location.origin + window.location.pathname).href",
+	]
+	for code in tries:
+		var got: Variant = JavaScriptBridge.eval(code, true)
+		if got != null:
+			var url := String(got)
+			if url.begins_with("http"):
+				return url
+	last_error = "Could not work out where the models are: JavaScriptBridge returned nothing usable."
+	return ""
+
+## Where this build is looking for models. Shown in the app when a load fails,
+## because "which URL did it actually try" is the first question and used to be
+## unanswerable without opening the browser console.
+func base_url() -> String:
+	return _base
 
 ## Raw bytes for one file in site/models/. Awaits on the web.
 func fetch(name: String) -> PackedByteArray:
 	if _http == null:
 		var path := _base.path_join(name)
 		if not FileAccess.file_exists(path):
-			push_error("No %s. Run: node scripts/build.mjs" % path)
+			last_error = "No %s. Run: node scripts/build.mjs" % path
+			push_error(last_error)
 			return PackedByteArray()
 		return FileAccess.get_file_as_bytes(path)
 
+	if _base.is_empty():
+		return PackedByteArray()
 	var err := _http.request(_base + name)
 	if err != OK:
-		push_error("Could not request %s: %s" % [name, error_string(err)])
+		last_error = "Could not request %s%s: %s" % [_base, name, error_string(err)]
+		push_error(last_error)
 		return PackedByteArray()
 	var res: Array = await _http.request_completed
+	var result: int = res[0]
 	var code: int = res[1]
+	if result != HTTPRequest.RESULT_SUCCESS:
+		last_error = "%s%s failed before any reply (result %d)" % [_base, name, result]
+		push_error(last_error)
+		return PackedByteArray()
 	if code != 200:
-		push_error("%s came back %d" % [name, code])
+		last_error = "%s%s came back HTTP %d" % [_base, name, code]
+		push_error(last_error)
 		return PackedByteArray()
 	return res[3]
 
@@ -52,7 +93,10 @@ func load_index() -> Dictionary:
 	if bytes.is_empty():
 		return {}
 	var parsed: Variant = JSON.parse_string(bytes.get_string_from_utf8())
-	return parsed if parsed is Dictionary else {}
+	if not parsed is Dictionary:
+		last_error = "index.json came back but did not parse as JSON"
+		return {}
+	return parsed
 
 ## One model: its scene root, and the sidecar describing its parts.
 ## Returns {} if either half is missing, so callers can report rather than crash.

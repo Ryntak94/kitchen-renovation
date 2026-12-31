@@ -45,6 +45,18 @@
 		<div id="note">Loading the kitchen…</div>
 	</div>
 
+	<script>
+		// Where the models live, resolved HERE rather than in GDScript. The app
+		// reads this global; computing it in JS means the URL maths happens in
+		// the one place that certainly has a URL parser, and leaves the engine
+		// side a bare identifier lookup, which is the most robust thing
+		// JavaScriptBridge.eval can be asked to do.
+		//
+		// The page is served at <base>/viewer/ and the models at <base>/models/,
+		// so this is one level up. It must keep working under a sub-path:
+		// GitHub Pages serves this project at /kitchen-renovation/.
+		window.KITCHEN_MODELS = new URL('../models/', window.location.href).href;
+	</script>
 	<script src="$GODOT_URL"></script>
 	<script>
 		const bar = document.querySelector('#bar > i');
