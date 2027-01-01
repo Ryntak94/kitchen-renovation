@@ -314,6 +314,7 @@ export function partExtras(part) {
     sizeInches: [b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0],
     qty: part.qty ?? null,
     note: part.note || null,
+    context: part.context === true,
   };
 }
 

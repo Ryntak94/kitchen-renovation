@@ -573,8 +573,12 @@ export function prototypePieceModel(payload, std = STANDARDS) {
   const dx = f && f.enabled !== false ? f.cabinetLeft : 0;
   const shift = (m) => (m ? m.parts.map((pt) => ({ ...pt, solid: move(pt.solid, dx, 0, 0) })) : []);
   const wall = f && f.enabled !== false ? facadeModel(payload, std) : null;
+  // The wall is CONTEXT here and the subject in proto-facade, which is why the
+  // flag is set at this call site and not in facadeModel. It is the surface the
+  // box hangs on: you need it to read the ledger and the reveal, and you need
+  // to be able to look straight through it the moment you orbit behind it.
   const parts = [
-    ...(wall ? wall.parts : []),
+    ...(wall ? wall.parts.map((pt) => ({ ...pt, context: true })) : []),
     ...shift(carcassModel(cab, std)),
     ...shift(prototypeTopModel(payload, std)),
   ];

@@ -16,6 +16,7 @@ extends Node3D
 ## usually about two or three parts meeting, not one part alone.
 
 const WOOD := preload("res://shaders/wood.gdshader")
+const WOOD_GHOST := preload("res://shaders/wood_ghost.gdshader")
 const LINE := preload("res://shaders/line.gdshader")
 
 # The same preset viewpoints as scripts/lib/views3d.mjs, so a view named here
@@ -60,6 +61,15 @@ var rest: Array = []              # each part's un-exploded position
 var shaders: Array = []           # ShaderMaterials per part, for ghosting
 var hidden := {}
 var ghosted := {}
+
+# Scenery, and whether it is currently standing in your way. The wall the
+# prototype hangs on is part of the drawing from the front and an obstruction
+# from the back, and which one it is changes as you orbit -- so it is decided
+# every frame rather than once, and decided here rather than by you.
+var context_parts: Array[int] = []
+var context_origin := Vector3.ZERO
+var room_dir := Vector3.ZERO      # from the scenery toward the subject; ZERO disables
+var see_through := false
 var selection: Array[int] = []
 var base_colors: Array = []        # the unselected colour of every surface
 var exploding := 0.0
@@ -108,7 +118,19 @@ func _build_world() -> void:
 
 	# Two lights, no shadows: the job of the shading here is to tell one face
 	# of a part from another, and a shadow across a dado only hides it.
-	for spec in [{ "rot": Vector3(-35.0, -40.0, 0.0), "e": 1.1 }, { "rot": Vector3(-20.0, 140.0, 0.0), "e": 0.45 }]:
+	#
+	# The energies are a BUDGET, not a look. Godot's default tonemap is LINEAR
+	# with white at 1.0 -- a hard clip -- so a face lit past 1.0 rails, and two
+	# faces at different angles come out the same 255. That is the shading's one
+	# job, lost. The brightest material here is drywall at sRGB 236 (linear
+	# 0.853), and a face square to the key sees ambient + key, so that sum has to
+	# stay under about 1.07 for the brightest face to land near 245 rather than
+	# on the ceiling. 0.55 + 0.52 = 1.07. The fill is scaled to match.
+	#
+	# Ambient is deliberately the largest term. It sets the darkest tone any face
+	# can have, and a shop drawing wants a tight legible range -- drywall runs
+	# 182 to 245 across every orientation -- not photographic contrast.
+	for spec in [{ "rot": Vector3(-35.0, -40.0, 0.0), "e": 0.52 }, { "rot": Vector3(-20.0, 140.0, 0.0), "e": 0.22 }]:
 		var light := DirectionalLight3D.new()
 		light.rotation_degrees = spec["rot"]
 		light.light_energy = spec["e"]
@@ -329,6 +351,9 @@ func _wanted_id() -> String:
 		var q: Variant = JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('model') || ''", true)
 		if q != null and String(q) != "":
 			return String(q)
+	var envid := OS.get_environment("KITCHEN_MODEL")
+	if envid != "":
+		return envid
 	return String(flat[0].get("id", "")) if not flat.is_empty() else ""
 
 func _item_for(id: String) -> Dictionary:
@@ -361,7 +386,11 @@ func _open(id: String) -> void:
 	ghosted.clear()
 	selection.clear()
 	base_colors.clear()
+	context_parts.clear()
+	room_dir = Vector3.ZERO
+	see_through = false
 	_collect(root)
+	_find_context()
 	_apply_materials()
 	_fill_part_list()
 	_describe_selection()
@@ -387,6 +416,55 @@ func _collect(node: Node) -> void:
 		rest.append((node as MeshInstance3D).position)
 	for child in node.get_children():
 		_collect(child)
+
+## Which parts are scenery, and which way the subject lies from them.
+##
+## Both centroids are taken at REST, before any explode, so sliding the parts
+## apart cannot swing the test. Nothing happens unless the model has both a
+## scenery part and a subject part: proto-facade is all wall, and there you are
+## looking AT it, not past it.
+func _find_context() -> void:
+	var parts: Array = current.get("parts", [])
+	var scenery := Vector3.ZERO
+	var subject := Vector3.ZERO
+	var n_scenery := 0
+	var n_subject := 0
+	for i in part_nodes.size():
+		var mi: MeshInstance3D = part_nodes[i]
+		var centre: Vector3 = mi.global_transform * mi.get_aabb().get_center()
+		if i < parts.size() and bool(parts[i].get("context", false)):
+			context_parts.append(i)
+			scenery += centre
+			n_scenery += 1
+		else:
+			subject += centre
+			n_subject += 1
+	if n_scenery == 0 or n_subject == 0:
+		return
+	context_origin = scenery / float(n_scenery)
+	var toward: Vector3 = (subject / float(n_subject)) - context_origin
+	if toward.length() > 0.001:
+		room_dir = toward.normalized()
+
+## The camera's own direction, not its position: the orbit camera is
+## ORTHOGONAL, and an orthogonal camera can sit anywhere along its axis without
+## that meaning anything. Where it LOOKS is the whole question.
+##
+## The 0.05 is a deadband. Edge-on to the wall the dot product sits on zero and
+## noise alone would flip it, and scenery blinking between solid and ghosted as
+## you drag is worse than either state.
+func _process(_delta: float) -> void:
+	if room_dir == Vector3.ZERO:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var looking: Vector3 = -cam.global_transform.basis.z
+	var blocked := looking.dot(room_dir) > 0.05
+	if blocked == see_through:
+		return
+	see_through = blocked
+	_refresh_visibility()
 
 # ---- look ----------------------------------------------------------------
 
@@ -449,9 +527,24 @@ func _refresh_selection_look() -> void:
 			var c: Color = colours[s]
 			(mats[s] as ShaderMaterial).set_shader_parameter("base_color", c.lerp(ACCENT, 0.42) if on else c)
 
+func _seen_through(i: int) -> bool:
+	return see_through and context_parts.has(i)
+
+## Swap the SHADER, not just the uniform.
+##
+## Opacity is a compile-time property of a material in Godot, so a part at full
+## strength has to be on the opaque shader to write depth at all -- see the
+## header of wood.gdshader for what it costs when it is not. Uniform values
+## survive the swap because both shaders declare the same ones, so the part
+## keeps its colour and its grain across it.
 func _set_alpha(i: int, a: float) -> void:
+	var solid := a >= 1.0
 	for mat in shaders[i]:
-		(mat as ShaderMaterial).set_shader_parameter("alpha", a)
+		var m := mat as ShaderMaterial
+		var want: Shader = WOOD if solid else WOOD_GHOST
+		if m.shader != want:
+			m.shader = want
+		m.set_shader_parameter("alpha", a)
 
 func _refresh_visibility() -> void:
 	for i in part_nodes.size():
@@ -460,7 +553,12 @@ func _refresh_visibility() -> void:
 		# Ghost means translucent, not gone. Isolate is the one that hides,
 		# and the two are different questions: "get this out of my way" and
 		# "show me what is behind this".
-		_set_alpha(i, 0.15 if ghosted.has(i) else 1.0)
+		#
+		# Scenery you are looking through takes the same 15% and the same full
+		# strength edges. Reusing the ghost rather than inventing a second kind
+		# of faint means a wall you are seeing past looks exactly like a part
+		# you asked to see past, which is what it is.
+		_set_alpha(i, 0.15 if (ghosted.has(i) or _seen_through(i)) else 1.0)
 	_fill_part_list()
 
 # ---- parts ---------------------------------------------------------------
@@ -474,6 +572,7 @@ func _fill_part_list() -> void:
 		var marks := ""
 		if hidden.has(i): marks += " ·hidden"
 		if ghosted.has(i): marks += " ·ghost"
+		elif _seen_through(i): marks += " ·seen through"
 		part_list.add_item("%s%s" % [String(p.get("label", "?")), marks])
 	# Rebuilding the list drops its selection, so put it back rather than
 	# making every hide or ghost also clear what you had picked.
